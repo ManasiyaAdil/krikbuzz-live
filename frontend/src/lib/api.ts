@@ -5,8 +5,11 @@ import type {
   AuthUser,
   HealthResponse
 } from '../types/auth';
+import type { BallItem, MatchScorecard, MatchSummary, SimulateResponse } from '../types/match';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? 'http://localhost:4000';
+const API_BASE_URL =
+  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ??
+  'http://localhost:4000';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -92,6 +95,22 @@ export const api = {
 
   adminStatus: (token: string) =>
     request<AdminStatusResponse>('/api/admin/status', {
+      headers: { Authorization: `Bearer ${token}` }
+    }),
+
+  getMatches: () => request<{ matches: MatchSummary[] }>('/api/matches'),
+
+  getBalls: (matchId: string, since = 0) =>
+    request<{ balls: BallItem[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/balls?since=${encodeURIComponent(String(since))}`
+    ),
+
+  getScorecard: (matchId: string) =>
+    request<MatchScorecard>(`/api/matches/${encodeURIComponent(matchId)}/scorecard`),
+
+  simulateDelivery: (matchId: string, token: string) =>
+    request<SimulateResponse>(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
+      method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
     })
 };

@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Play, ShieldCheck } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../lib/api';
 import type { AdminStatusResponse } from '../types/auth';
+import type { SimulateResponse } from '../types/match';
 
 export function AdminPage() {
   const { token } = useAuth();
   const [data, setData] = useState<AdminStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [simulating, setSimulating] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [lastSim, setLastSim] = useState<SimulateResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,6 +41,20 @@ export function AdminPage() {
     };
   }, [token]);
 
+  const handleSimulate = async () => {
+    if (!token) return;
+    setSimulating(true);
+    setSimError(null);
+    try {
+      const res = await api.simulateDelivery('demo', token);
+      setLastSim(res);
+    } catch (err) {
+      setSimError(err instanceof ApiError ? err.message : 'Simulation request failed.');
+    } finally {
+      setSimulating(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <div className="rounded-3xl border border-stadium-border bg-stadium-surface/95 p-6 shadow-card sm:p-8">
@@ -48,11 +66,12 @@ export function AdminPage() {
             <div>
               <h1 className="font-display text-2xl font-bold text-stadium-text">Admin Dashboard</h1>
               <p className="text-xs text-stadium-muted">
-                Verified via <code className="font-mono text-stadium-sky">GET /api/admin/status</code>
+                Backend-enforced controls via{' '}
+                <code className="font-mono text-stadium-sky">POST /api/matches/demo/simulate</code>
               </p>
             </div>
           </div>
-          <StatusBadge tone="sky">Phase 1 RBAC Shell</StatusBadge>
+          <StatusBadge tone="volt">Phase 2 Active</StatusBadge>
         </div>
 
         {loading ? (
@@ -69,27 +88,83 @@ export function AdminPage() {
             <span>{error}</span>
           </div>
         ) : data ? (
-          <div className="mt-8 space-y-4">
+          <div className="mt-8 space-y-6">
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-stadium-border bg-stadium-bg/70 p-4">
                 <p className="text-xs uppercase tracking-wider text-stadium-muted">Authorization</p>
                 <p className="mt-1 font-mono text-sm font-bold text-stadium-volt">{data.status}</p>
               </div>
               <div className="rounded-2xl border border-stadium-border bg-stadium-bg/70 p-4">
-                <p className="text-xs uppercase tracking-wider text-stadium-muted">Active Phase</p>
-                <p className="mt-1 font-mono text-sm font-bold text-stadium-text">Phase {data.phase}</p>
+                <p className="text-xs uppercase tracking-wider text-stadium-muted">Actor</p>
+                <p className="mt-1 truncate text-sm font-semibold text-stadium-text">
+                  {data.actor?.email}
+                </p>
               </div>
               <div className="rounded-2xl border border-stadium-border bg-stadium-bg/70 p-4">
-                <p className="text-xs uppercase tracking-wider text-stadium-muted">Simulation Engine</p>
-                <p className="mt-1 font-mono text-xs font-semibold text-stadium-sky">
-                  {data.simulationEngine}
+                <p className="text-xs uppercase tracking-wider text-stadium-muted">Role</p>
+                <p className="mt-1 font-mono text-sm font-bold text-stadium-sky">
+                  {data.actor?.role}
                 </p>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-stadium-border bg-stadium-bg/50 p-4 text-sm text-stadium-muted">
-              Manual ball simulation controls (<code className="font-mono text-stadium-text">POST /api/matches/:id/simulate</code>)
-              will be added in Phase 2 using the same transaction-safe engine as the automatic simulator.
+            <div className="rounded-2xl border border-stadium-border bg-stadium-bg/60 p-5">
+              <h2 className="font-display text-base font-bold text-stadium-text">
+                Manual Delivery Trigger
+              </h2>
+              <p className="mt-1 text-xs text-stadium-muted">
+                Uses the exact same transaction-safe PostgreSQL simulation engine as the automatic
+                scheduler (serialized with <code className="font-mono">SELECT ... FOR UPDATE</code>).
+              </p>
+
+              <button
+                type="button"
+                onClick={handleSimulate}
+                disabled={simulating}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-stadium-volt px-5 py-2.5 text-sm font-bold text-stadium-bg shadow-volt transition hover:brightness-105 disabled:opacity-60"
+              >
+                {simulating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Simulating delivery…
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    Simulate 1 Delivery
+                  </>
+                )}
+              </button>
+
+              {simError ? (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-stadium-live/40 bg-stadium-live/10 p-3 text-xs text-red-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-stadium-live" aria-hidden="true" />
+                  <span>{simError}</span>
+                </div>
+              ) : null}
+
+              {lastSim ? (
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-stadium-volt/30 bg-stadium-volt/10 p-3.5 text-xs text-stadium-text">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-stadium-volt" aria-hidden="true" />
+                  <div>
+                    <p className="font-mono font-bold text-stadium-volt">
+                      Committed seq #{lastSim.ball.seq} (Cycle #{lastSim.ball.cycleNumber}, Inn{' '}
+                      {lastSim.ball.innings}, Over {lastSim.ball.over})
+                    </p>
+                    <p className="mt-1 text-stadium-text">{lastSim.ball.description}</p>
+                    {lastSim.match.currentInnings ? (
+                      <p className="mt-1 font-mono text-[11px] text-stadium-muted">
+                        Score: {lastSim.match.currentInnings.runs}/
+                        {lastSim.match.currentInnings.wickets} ({lastSim.match.currentInnings.overs}{' '}
+                        ov)
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

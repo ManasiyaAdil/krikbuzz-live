@@ -1,0 +1,158 @@
+export type MatchStatus = 'scheduled' | 'live' | 'innings_break' | 'completed';
+export type InningsStatus = 'pending' | 'in_progress' | 'completed';
+export type ExtraType = 'none' | 'wide' | 'no_ball' | 'bye' | 'leg_bye';
+
+export interface TeamSummary {
+  id: string;
+  name: string;
+  shortName: string;
+  primaryColor: string;
+}
+
+export interface MatchSummary {
+  id: string;
+  title: string;
+  formatLabel: string;
+  isSimulated: boolean;
+  status: MatchStatus;
+  oversPerInnings: number;
+  currentSeq: number;
+  teamA: TeamSummary;
+  teamB: TeamSummary;
+  currentCycle: {
+    id: string;
+    cycleNumber: number;
+    status: MatchStatus;
+    targetRuns: number | null;
+    resultText: string | null;
+    winnerTeamId: string | null;
+  } | null;
+  currentInnings: {
+    id: string;
+    inningsNumber: number;
+    status: InningsStatus;
+    battingTeamId: string;
+    battingTeamName: string;
+    battingTeamShortName: string;
+    bowlingTeamId: string;
+    bowlingTeamName: string;
+    bowlingTeamShortName: string;
+    runs: number;
+    wickets: number;
+    legalBalls: number;
+    overs: string;
+    currentOverNumber: number;
+    extras: number;
+    wides: number;
+    noBalls: number;
+    runRate: number;
+    targetRuns: number | null;
+    requiredRunRate: number | null;
+    remainingLegalBalls: number;
+  } | null;
+  lastCompletedResult: {
+    cycleNumber: number;
+    resultText: string | null;
+    winnerTeamId: string | null;
+  } | null;
+  updatedAt: string;
+}
+
+export interface BallItem {
+  id: string;
+  matchId: string;
+  matchCycleId: string;
+  cycleNumber: number;
+  seq: number;
+  innings: number;
+  over: number;
+  ballInOver: number;
+  batterId: string;
+  batterName: string;
+  bowlerId: string;
+  bowlerName: string;
+  runsOffBat: number;
+  extraRuns: number;
+  runs: number;
+  extraType: ExtraType;
+  isLegal: boolean;
+  isWicket: boolean;
+  wicketType: string | null;
+  dismissedPlayerId: string | null;
+  description: string | null;
+  descriptionSource: 'deterministic' | 'ai' | 'fallback';
+  isAiGenerated: boolean;
+  createdAt: string;
+}
+
+export interface BatterStat {
+  playerId: string;
+  name: string;
+  battingOrder: number;
+  runs: number;
+  ballsFaced: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  isOut: boolean;
+  dismissalText: string | null;
+  isOnStrike: boolean;
+  isAtCrease: boolean;
+}
+
+export interface BowlerStat {
+  playerId: string;
+  name: string;
+  legalBalls: number;
+  overs: string;
+  runsConceded: number;
+  wickets: number;
+  wides: number;
+  noBalls: number;
+  economyRate: number;
+  isCurrentBowler: boolean;
+}
+
+export interface InningsScorecard {
+  inningsNumber: number;
+  status: InningsStatus;
+  battingTeam: TeamSummary;
+  bowlingTeam: TeamSummary;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  extras: number;
+  wides: number;
+  noBalls: number;
+  runRate: number;
+  batting: BatterStat[];
+  bowling: BowlerStat[];
+  fallOfWickets: Array<{
+    wicketNumber: number;
+    seq: number;
+    overNumber: number;
+    ballInOver: number;
+    batterName: string;
+    wicketType: string | null;
+    scoreAtDismissal: string;
+  }>;
+}
+
+export interface MatchScorecard {
+  matchId: string;
+  title: string;
+  isSimulated: boolean;
+  formatLabel: string;
+  status: MatchStatus;
+  currentSeq: number;
+  cycleNumber: number;
+  targetRuns: number | null;
+  resultText: string | null;
+  innings: InningsScorecard[];
+}
+
+export interface SimulateResponse {
+  ball: BallItem;
+  match: MatchSummary;
+}
