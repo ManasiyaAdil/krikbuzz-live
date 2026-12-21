@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://krikbuzz:krikbuzz@localhost:5432/krikbuzz_live?schema=public
+      JWT_SECRET: ci_test_secret_at_least_32_characters_long_for_verification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci
+      - name: Validate Prisma schema and generate client
+        run: |
+          npm run db:validate
+          npm run db:generate
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test
+      - name: Build backend and frontend
+        run: npm run build

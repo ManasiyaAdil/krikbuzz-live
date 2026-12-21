@@ -1,0 +1,30 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Krikbuzz Live — Real-time simulated cricket match centre (Phase 1)",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm -w backend run dev",
+    "dev:frontend": "npm -w frontend run dev",
+    "build:backend": "npm -w backend run build",
+    "build:frontend": "npm -w frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "typecheck": "npm -w backend run typecheck && npm -w frontend run typecheck",
+    "test:backend": "npm -w backend run test",
+    "test:frontend": "npm -w frontend run test",
+    "test": "npm run test:backend && npm run test:frontend",
+    "db:validate": "npm -w backend run db:validate",
+    "db:generate": "npm -w backend run db:generate",
+    "db:migrate": "npm -w backend run db:migrate",
+    "db:deploy": "npm -w backend run db:deploy",
+    "db:seed": "npm -w backend run db:seed",
+    "db:create-admin": "npm -w backend run db:create-admin"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
