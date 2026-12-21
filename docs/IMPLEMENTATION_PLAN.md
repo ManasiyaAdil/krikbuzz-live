@@ -8,7 +8,7 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - Full PostgreSQL/Prisma schema + initial SQL migration + idempotent seed + secure admin CLI
   - `GET /api/health`, `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/admin/status`
   - Responsive stadium-inspired UI shell with working auth flows & unit tests
-  - *Blocker to verify live DB:* Install PostgreSQL or Docker locally to apply migration & run DB integration tests.
+  - Linked Neon PostgreSQL (`calm-grass-43040780`): migration deployed, `demo` match seeded idempotently, 15/15 backend tests (including live DB integration) + E2E auth smoke test passed
 - [ ] **Phase 2: Cricket simulation engine & scoreboard**
 - [ ] **Phase 3: Native WebSocket, persistent sequencing & reconnect replay**
 - [ ] **Phase 4: Predictions & leaderboard**

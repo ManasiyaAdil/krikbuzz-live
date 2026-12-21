@@ -33,7 +33,16 @@ Verified live at `http://localhost:5173` against real backend `http://localhost:
 *(Limitation: Programmatic `evaluate_script` checks for exact computed hex styles and `scrollWidth <= window.innerWidth` were blocked by browser tool policy, so those checks were verified visually via screenshots.)*
 
 ## Skipped / Not Yet Verified (Honest Status)
-- **`prisma migrate deploy` & `prisma/seed.ts` & `prisma/create-admin.ts`:** Not executed against a real database because PostgreSQL and Docker are not installed on this machine.
-- **PostgreSQL integration tests (`tests/backend/db.integration.test.ts`):** Skipped (`RUN_DB_TESTS` not set, no live `DATABASE_URL`).
-- **End-to-end auth persistence against real PostgreSQL:** Pending local or hosted PostgreSQL setup.
+- **`prisma/create-admin.ts`:** Not executed yet (left to user to run with chosen admin email/password).
 - **50-client WebSocket benchmark / simulation tests:** Out of scope for Phase 1.
+
+## Neon PostgreSQL Live Verification (2026-12-21)
+Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf-bi3hmhel`, org `org-noisy-field-82585305`). Credentials stored only in gitignored `.env.local` and `backend/.env` (never committed or printed).
+
+| Check | Result |
+|---|---|
+| `prisma migrate deploy` (using unpooled URL) | Passed — applied `20261221000000_init/migration.sql` |
+| `prisma migrate status` | Passed — `Database schema is up to date!` |
+| `npm run db:seed` (run twice) | Passed idempotently — `teams: 2, players: 22, matches: 1, matchCycles: 1, innings: 2, users: 0, predictions: 0, chatMessages: 0` |
+| `RUN_DB_TESTS=true npm run test:backend` | Passed — **4/4 test files passed (15/15 tests, 0 skipped)** |
+| Live Neon auth E2E smoke test (with cleanup) | Passed — health `200`, signup w/ role escalation blocked `201` (`role: "fan"`, bcrypt hash verified in DB), duplicate `409`, login `200`, `/me` `200`, `/admin/status` `403`, temp user deleted (`0` remaining) |
