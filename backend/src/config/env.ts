@@ -1,0 +1,89 @@
+import { z } from 'zod';
+
+const optionalNonEmpty = z
+  .string()
+  .optional()
+  .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined));
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DATABASE_URL: optionalNonEmpty,
+  JWT_SECRET: z
+    .string()
+    .min(32, 'JWT_SECRET must be at least 32 characters long for secure token signing'),
+  JWT_EXPIRES_IN: z.string().min(1).default('7d'),
+  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  AI_PROVIDER: z.enum(['gemini', 'disabled']).default('gemini'),
+  GEMINI_API_KEY: optionalNonEmpty,
+  GEMINI_MODEL: optionalNonEmpty,
+  REDIS_URL: optionalNonEmpty,
+  BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(3000),
+  DEMO_MATCH_ID: z.string().min(1).default('demo'),
+  SIMULATOR_ENABLED: z
+    .string()
+    .default('true')
+    .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(15 * 60 * 1000),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30)
+});
+
+export type AppEnv = z.infer<typeof envSchema> & {
+  corsOriginsList: string[];
+};
+
+export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
+  const result = envSchema.safeParse(raw);
+  if (!result.success) {
+    const formatted = result.error.issues
+      .map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${formatted}`);
+  }
+
+  const data = result.data;
+
+  // Enforce DATABASE_URL in production runtime so the app never silently degrades.
+  if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
+    throw new Error(
+      'Invalid environment configuration:\n  - DATABASE_URL: Required in production environment.'
+    );
+  }
+
+  // Reject obvious placeholder secrets in production.
+  if (
+    data.NODE_ENV === 'production' &&
+    /change_me|placeholder|example|dev_secret/i.test(data.JWT_SECRET)
+  ) {
+    throw new Error(
+      'Invalid environment configuration:\n  - JWT_SECRET: Replace the placeholder JWT_SECRET in production.'
+    );
+  }
+
+  const corsOriginsList = Array.from(
+    new Set(
+      [
+        data.FRONTEND_URL,
+        ...data.CORS_ORIGINS.split(',')
+          .map((o) => o.trim())
+          .filter(Boolean)
+      ]
+    )
+  );
+
+  return {
+    ...data,
+    corsOriginsList
+  };
+}
+
+let cachedEnv: AppEnv | null = null;
+
+export function getEnv(): AppEnv {
+  if (!cachedEnv) {
+    cachedEnv = parseEnv(process.env);
+  }
+  return cachedEnv;
+}
