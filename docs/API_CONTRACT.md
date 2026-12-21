@@ -1,4 +1,4 @@
-# API & WebSocket Contract — Krikbuzz Live (Through Phase 4)
+# API & WebSocket Contract — Krikbuzz Live (Through Phase 5)
 
 ## Health, Auth & Match Endpoints (Unchanged from Phases 1–3)
 - `GET /api/health` → `200 {"status":"ok"}`
@@ -48,8 +48,33 @@
 - `GET /api/matches/:id/predictions/window` (public) → `200 {"window":{...}}`
 - `GET /api/matches/:id/predictions/me` (Bearer JWT) → `200 {"predictions":[...],"totalPoints":10,"correctCount":1,"settledCount":1}`
 
+## Fan Chat Endpoints (Phase 5)
+
+### 1. Post Chat Message (Mandatory)
+- `POST /api/matches/:id/chat`
+- Auth: `Authorization: Bearer TOKEN` (`401` missing/invalid; sender identity taken strictly from JWT)
+- Request body:
+```json
+{"text":"Great shot!"}
+```
+- Validation: NFKC + zero-width/control character normalization, trimmed, 1..500 characters.
+- Responses:
+  - `201 Created`: `{"message":{"id":"...","matchId":"demo","userId":"...","name":"Fan","text":"Great shot!","createdAt":"..."}}`
+  - `400 Bad Request`: empty, whitespace-only, non-string, or >500 chars
+  - `401 Unauthorized`: missing or invalid JWT
+  - `404 Not Found`: unknown match
+  - `422 Unprocessable Entity`: `MODERATION_REJECTED` (blocked abusive, hateful, threatening, obfuscated, or prompt-injection content; NEVER persisted or broadcast)
+  - `429 Too Many Requests`: `CHAT_RATE_LIMITED` (more than 5 eligible attempts in any rolling 10-second window; includes `Retry-After` header in seconds; counted before AI calls)
+  - `503 Service Unavailable`: AI moderation provider unavailable, unconfigured (`GEMINI_API_KEY` missing), timed out, quota-exceeded, or returned invalid JSON/schema (fail-closed; never silently approves unmoderated chat)
+
+### 2. Chat History (Supporting)
+- `GET /api/matches/:id/chat?limit=50&before=<messageId>`
+- Auth: Public
+- Returns approved messages only, strictly scoped to `:id`, ordered oldest → newest within each page, with cursor pagination (`nextCursor` or `null`). Never exposes `email`, `passwordHash`, tokens, or private moderation metadata.
+
 ## WebSocket Protocol (`/ws?matchId=demo&since=0`)
 - Ball events unchanged: `{"type":"ball","seq":<int>,...}`
-- Non-ball Phase 4 events (NO `seq` field, no private predictions or emails):
+- Non-ball events (NO `seq` field, no private predictions or emails):
   - `{"type":"prediction_window","matchId":"demo","window":{...},"updatedAt":"..."}`
   - `{"type":"leaderboard_updated","matchId":"demo","leaderboard":[...],"updatedAt":"..."}`
+  - `{"type":"chat","matchId":"demo","message":{"id":"...","userId":"...","name":"Fan","text":"Great shot!","createdAt":"..."}}`

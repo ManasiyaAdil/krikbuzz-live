@@ -18,8 +18,15 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - `POST /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard` (cumulative & `?cycle=current`), `/predictions/window`, `/predictions/me`, non-ball WS events (`prediction_window`, `leaderboard_updated`)
   - Responsive Prediction Card, Personal History & Live Leaderboard UI (stale-REST overwrite prevented)
   - 48/48 backend tests + 5/5 frontend tests + 50-client Phase 4 perf test (`max 15ms` commit-to-client & fan-out, `0` over 1000ms!) + live multi-fan HTTP+WS E2E check
-  - *Honest note:* Visual browser QA was blocked by Chrome DevTools MCP approval timeout (`context deadline exceeded`).
-- [ ] **Phase 5: Fan chat, moderation & rate limiting**
+  - *Phase 4 visual browser QA completed during Phase 5 browser pass (live bug fixed: `YOUR PREDICTIONS` now refreshes on WS `leaderboard_updated` & `prediction_window`).*
+- [x] **Phase 5: Fan chat, moderation & rate limiting**
+  - Reusable `AiProvider` interface + `GeminiAiProvider` (`@google/genai` `3.12.0`, default `gemini-3.5-flash-lite`, lazy ESM import, structured JSON + Zod, timeout, retry, concurrency limit, fail-closed `503`)
+  - Deterministic EN/HI/Hinglish/obfuscated safety safeguard + prompt-injection defense-in-depth
+  - True rolling sliding-window rate limiter (`5` / `10s` per user, Redis-ready interface)
+  - `POST /api/matches/:id/chat` (`201`/`400`/`401`/`404`/`422`/`429` + `Retry-After`/`503`) & cursor-paginated `GET /api/matches/:id/chat`
+  - Non-ball WS `chat` event (no `seq`, match-isolated, approved only) + XSS-safe `ChatPanel` UI
+  - 63/63 backend tests + 10/10 frontend tests + 50-client steady baseline (`max 10ms` fan-out / `551ms` commit-to-client) + 50-client slow-AI (`1500ms`) chat regression test (`max 14ms` fan-out / `865ms` commit-to-client, `0` over `1s`) + real desktop/mobile browser QA (catching & fixing stale `YOUR PREDICTIONS` UI bug and `/profile` copy)
+  - *Honest blocker:* Live Gemini API verification remains **unverified** until `GEMINI_API_KEY` is added to `backend/.env`.
 - [ ] **Phase 6: AI commentary, grounded Q&A & innings summary**
 - [ ] **Phase 7: Complete UI/UX & accessibility polish**
 - [ ] **Phase 8: Redis pub/sub multi-instance scaling & bonus features**

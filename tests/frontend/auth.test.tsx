@@ -176,6 +176,14 @@ function mockHomeMatchResponses() {
         })
       });
     }
+    if (url.includes('/api/matches/demo/chat')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ messages: [], nextCursor: null })
+      });
+    }
     if (url.includes('/api/matches/demo/leaderboard')) {
       return Promise.resolve({
         ok: true,

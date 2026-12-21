@@ -12,7 +12,7 @@ const testDbUrl = process.env.TEST_DATABASE_URL || '';
 const isIsolatedTestDb =
   process.env.RUN_DB_TESTS === 'true' &&
   testDbUrl.startsWith('postgres') &&
-  !testDbUrl.includes('schema=public');
+  testDbUrl.includes('schema=krikbuzz_test');
 
 describe.skipIf(!isIsolatedTestDb)(
   'Phase 4 Predictions Atomic Locking, Settlement & Leaderboard (isolated krikbuzz_test schema)',

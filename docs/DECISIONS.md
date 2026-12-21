@@ -59,3 +59,15 @@
 ## ADR-015: Cumulative Default Leaderboard with Optional Cycle Filter
 - **Decision:** `GET /api/matches/:id/leaderboard` defaults to cumulative totals across all cycles (`?cycle=all`) and supports optional `?cycle=current`. Tie-break: `totalPoints DESC`, `correctCount DESC`, `userId ASC`.
 - **Why:** Rewards ongoing fan engagement across the continuously looping demo match while keeping ranking 100% deterministic.
+
+## ADR-016: Fail-Closed AI Moderation & Pre-AI Rolling Rate Limiting
+- **Decision:** Count every eligible chat submission against the rolling sliding-window rate limiter (`5` / `10_000ms` per user) **before** calling Gemini, run deterministic high-confidence EN/HI/Hinglish abuse checks first (`422`), and return HTTP `503` whenever Gemini is unconfigured, timed out, quota-limited, or returns invalid JSON/schema.
+- **Why:** Prevents abusive spam from draining paid Gemini quota, ensures no unmoderated abuse slips through during outages, and keeps the chat service decoupled from the live cricket simulator and ball WebSocket feed.
+
+## ADR-017: Dynamic ESM Import for `@google/genai` `3.12.0` + `gemini-3.5-flash-lite`
+- **Decision:** Lazily `import('@google/genai')` inside `GeminiAiProvider` (Node 22 CJS runtime) and default to `gemini-3.5-flash-lite` (configurable via `GEMINI_MODEL`).
+- **Why:** `@google/genai` `3.12.0` ships ESM-only Node entrypoints; lazy dynamic import avoids CJS `ERR_REQUIRE_ESM` issues, keeps startup instant when `GEMINI_API_KEY` is unset, and introduced `0` new production audit advisories.
+
+## ADR-018: In-Memory Rolling Rate Limiter Behind `ChatRateLimiter` Interface
+- **Decision:** Use `InMemorySlidingWindowRateLimiter` for single-instance Phases 5–7 instead of holding a PostgreSQL lock across external Gemini API calls.
+- **Why:** True sliding window prevents fixed-window boundary bursts without adding DB contention to the ball simulator; behind `ChatRateLimiter`, Redis sorted sets (`ZSET`) can replace it cleanly in Phase 8 for multi-instance consistency.

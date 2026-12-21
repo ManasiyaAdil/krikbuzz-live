@@ -29,3 +29,17 @@ flowchart LR
 - **Non-blocking realtime path:** Settlement and leaderboard queries run inside `setImmediate()` listeners, keeping ball commit-to-client latency unaffected (`max 15ms` in Phase 4 50-client test).
 - **Safe WS events:** `prediction_window` and `leaderboard_updated` carry **no `seq` field** so ball replay cursors and deduplication remain untouched. No private user predictions or emails are broadcast publicly.
 - **Reconciliation improvement:** `WS_RECONCILE_INTERVAL_MS` tuned to `4000ms`, skipping DB cursor checks whenever a live `ball_committed` event arrived within the last `3000ms` (faster dropped-event recovery with zero extra queries during healthy live flow).
+
+## Phase 5 Fan Chat, Rolling Rate Limit & AI Moderation
+- **9-step pipeline (`backend/src/services/chat.service.ts`):**
+  1. JWT authentication (`userId` strictly from verified token, never request body).
+  2. Normalization (`NFKC`, strip zero-width/control chars, collapse whitespace) & Zod validation (`1..500`).
+  3. Match existence check (`404`).
+  4. Atomic true rolling sliding-window rate limit (`5` per `10_000ms` per `userId`, behind Redis-ready `ChatRateLimiter` interface; counted BEFORE AI calls so rejected abuse cannot drain Gemini quota; no DB lock held while awaiting Gemini).
+  5. Fast deterministic high-confidence abuse safeguard (EN/HI/Hinglish threats, hate speech, severe abuse, obfuscated variants including stripped whitespace/punctuation/leetspeak) → `422`.
+  6. Genuine Gemini AI moderation via official `@google/genai` SDK (`GeminiAiProvider`, dynamic ESM import for CJS Node 22 compatibility, configurable `GEMINI_MODEL`, default `gemini-3.5-flash-lite`, structured JSON schema, `temperature: 0`, `maxOutputTokens: 160`, `5000ms` timeout, `1` bounded retry, `4` concurrent semaphore slots, strict Zod parse).
+  7. Prompt-injection defense-in-depth (`<user_message>` delimiter escaping + regex fallback blocking obvious override attempts even if model returned `allowed: true`).
+  8. Persist ONLY approved messages in existing `ChatMessage` table (`moderationStatus: approved`; no schema migration needed).
+  9. Publish non-ball `chat` WS event (`type: "chat"`, NO `seq` field) strictly to the target match room.
+- **Fail-closed outage policy:** If `GEMINI_API_KEY` is missing, times out, hits quota, or returns invalid JSON/schema, clear abuse is still blocked with `422` and all other messages return HTTP `503` (never silently approved unmoderated). Gemini outages cannot affect the simulator, predictions, leaderboard, or ball WebSocket feed.
+- **Single-instance limitation:** `InMemorySlidingWindowRateLimiter` resets on process restart and does not share counters across multiple backend instances. Designed behind `ChatRateLimiter` for drop-in Redis sorted-set (`ZSET`) replacement in Phase 8.

@@ -8,7 +8,7 @@ const dbUrl = process.env.TEST_DATABASE_URL || '';
 const isIsolatedTestDb =
   process.env.RUN_DB_TESTS === 'true' &&
   dbUrl.startsWith('postgres') &&
-  !dbUrl.includes('schema=public');
+  dbUrl.includes('schema=krikbuzz_test');
 
 describe.skipIf(!isIsolatedTestDb)(
   'Phase 2 Simulation PostgreSQL Integration (isolated schema only)',
@@ -130,10 +130,11 @@ describe.skipIf(!isIsolatedTestDb)(
         // Drive remaining Innings 1 to completion via 10 wickets (after existing singles/dots so target > 1),
         // then win Innings 2 chase via sixes, verifying Cycle 2 starts with monotonic seq and id "demo".
         const initialCycleNumber = resumed.ball.cycleNumber;
+        const startedInInnings1 = resumed.ball.innings === 1;
         let currentCycleNumber = initialCycleNumber;
         let steps = 0;
         let sawCycleCompletedEvent = false;
-        let sawInnings1Completed = false;
+        let sawInnings1Completed = !startedInInnings1;
         let lastSeq = resumed.ball.seq;
 
         while (currentCycleNumber === initialCycleNumber && steps < 40) {

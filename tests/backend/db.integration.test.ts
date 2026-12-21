@@ -9,7 +9,7 @@ const testDbUrl = process.env.TEST_DATABASE_URL || '';
 const hasLiveDb =
   process.env.RUN_DB_TESTS === 'true' &&
   testDbUrl.startsWith('postgres') &&
-  !testDbUrl.includes('schema=public');
+  testDbUrl.includes('schema=krikbuzz_test');
 
 describe.skipIf(!hasLiveDb)(
   'PostgreSQL integration tests (isolated TEST_DATABASE_URL schema only)',

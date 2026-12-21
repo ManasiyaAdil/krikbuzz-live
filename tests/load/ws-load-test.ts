@@ -7,30 +7,40 @@ import { PrismaClient } from '@prisma/client';
 import { createLogger } from '../../backend/src/config/logger';
 import { InProcessMatchEventBus } from '../../backend/src/cricket/events';
 import { MatchSimulatorScheduler } from '../../backend/src/cricket/simulator';
+import { InMemorySlidingWindowRateLimiter } from '../../backend/src/chat/rate-limiter';
+import { PrismaChatRepository } from '../../backend/src/repositories/chat.repository';
 import { PrismaMatchRepository } from '../../backend/src/repositories/match.repository';
+import { PrismaPredictionRepository } from '../../backend/src/repositories/prediction.repository';
+import { ChatService } from '../../backend/src/services/chat.service';
 import { MatchService } from '../../backend/src/services/match.service';
+import { PredictionService } from '../../backend/src/services/prediction.service';
 import { MatchWebSocketHub } from '../../backend/src/ws/hub';
 import type { WsBallMessage, WsServerMessage } from '../../backend/src/ws/protocol';
 
 /**
- * Reproducible 50-client native WebSocket fan-out & reconnect load test.
+ * Reproducible 50-client native WebSocket fan-out, baseline, reconnect & slow-AI chat load test.
  * Runs strictly against an isolated test schema (krikbuzz_test) — NEVER production public schema!
  *
  * Usage:
  *   npm run load:ws
- *   npm run load:ws -- --clients=50 --duration=60
+ *   npm run load:ws -- --clients=50 --duration=60 --no-reconnect
+ *   npm run load:ws -- --clients=50 --duration=60 --no-reconnect --chat-slow-ms=1500
  */
 function parseArgs() {
   const args = process.argv.slice(2);
   let clients = 50;
   let durationSec = 60;
   let intervalMs = 2000;
+  let noReconnect = false;
+  let chatSlowMs = 0;
   for (const arg of args) {
     if (arg.startsWith('--clients=')) clients = Math.max(1, Number(arg.split('=')[1]));
     if (arg.startsWith('--duration=')) durationSec = Math.max(10, Number(arg.split('=')[1]));
     if (arg.startsWith('--interval=')) intervalMs = Math.max(1000, Number(arg.split('=')[1]));
+    if (arg === '--no-reconnect') noReconnect = true;
+    if (arg.startsWith('--chat-slow-ms=')) chatSlowMs = Math.max(0, Number(arg.split('=')[1]));
   }
-  return { clients, durationSec, intervalMs };
+  return { clients, durationSec, intervalMs, noReconnect, chatSlowMs };
 }
 
 function loadTestDatabaseUrl(): string {
@@ -85,16 +95,25 @@ interface TrackedClient {
 }
 
 async function main() {
-  const { clients: numClients, durationSec, intervalMs } = parseArgs();
+  const { clients: numClients, durationSec, intervalMs, noReconnect, chatSlowMs } = parseArgs();
   const testDbUrl = loadTestDatabaseUrl();
   console.log(`=== Krikbuzz Live 50-Client Native WS Load Test ===`);
-  console.log({ numClients, durationSec, intervalMs, schema: 'krikbuzz_test (isolated)' });
+  console.log({
+    numClients,
+    durationSec,
+    intervalMs,
+    mode: noReconnect ? 'steady-baseline' : 'with-reconnect-subset',
+    chatSlowMs,
+    schema: 'krikbuzz_test (isolated)'
+  });
 
   const prisma = new PrismaClient({ datasources: { db: { url: testDbUrl } } });
   const logger = createLogger('warn');
   const eventBus = new InProcessMatchEventBus();
   const matchRepo = new PrismaMatchRepository(prisma);
   const matchService = new MatchService({ matchRepository: matchRepo, eventPublisher: eventBus });
+  const predRepo = new PrismaPredictionRepository(prisma);
+  const chatRepo = new PrismaChatRepository(prisma);
 
   const server = http.createServer((_req, res) => {
     res.statusCode = 404;
@@ -112,6 +131,39 @@ async function main() {
     maxConnectionsPerIp: Math.max(200, numClients * 2)
   });
   hub.attach(server);
+
+  // Wire prediction settlement + WS leaderboard updates so load test reflects full Phase 4+5 path.
+  const predService = new PredictionService(predRepo, eventBus, hub, logger);
+  void predService;
+
+  // Optional slow-AI mock chat workload (proves slow moderation never blocks ball fan-out!)
+  let chatTestUserId: string | null = null;
+  const chatMessageIds: string[] = [];
+  const chatLatenciesMs: number[] = [];
+  const moderationLatenciesMs: number[] = [];
+  const chatTimers: NodeJS.Timeout[] = [];
+  let chatSent = 0;
+  let chatBroadcastReceived = 0;
+  const chatService =
+    chatSlowMs > 0
+      ? new ChatService({
+          chatRepository: chatRepo,
+          rateLimiter: new InMemorySlidingWindowRateLimiter(100, 10_000),
+          aiProvider: {
+            providerName: 'mock-slow',
+            modelName: 'mock-slow',
+            isConfigured: () => true,
+            moderateChatMessage: async () => {
+              const t0 = Date.now();
+              await new Promise((r) => setTimeout(r, chatSlowMs));
+              moderationLatenciesMs.push(Date.now() - t0);
+              return { allowed: true, category: 'safe', reason: 'Slow mock ok', source: 'mock' };
+            }
+          },
+          realtimePublisher: hub,
+          logger
+        })
+      : null;
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
@@ -137,6 +189,12 @@ async function main() {
         msg = JSON.parse(String(raw)) as WsServerMessage;
       } catch {
         c.errors += 1;
+        return;
+      }
+      if (msg.type === 'chat') {
+        chatBroadcastReceived += 1;
+        const createdMs = Date.parse(msg.message.createdAt);
+        if (!Number.isNaN(createdMs)) chatLatenciesMs.push(Math.max(0, receivedAt - createdMs));
         return;
       }
       if (msg.type !== 'ball') return;
@@ -219,57 +277,94 @@ async function main() {
   });
   simulator.start();
 
-  // Mid-run reconnect recovery test on 10 clients (disconnect, let ~4 deliveries pass, reconnect with exact cursor).
-  const reconnectSubset = clients.slice(0, Math.min(10, Math.floor(numClients / 5)));
-  const reconnectAtMs = Math.max(5000, Math.floor((durationSec * 1000) / 2));
-  const reconnectWindowMs = Math.min(10_000, Math.max(6000, intervalMs * 4));
-
-  await new Promise((r) => setTimeout(r, reconnectAtMs));
-
-  const seqAtDisconnect = new Map<number, number>();
-  for (const c of reconnectSubset) {
-    c.disconnectedForReconnectTest = true;
-    seqAtDisconnect.set(c.id, c.lastSeq);
-    c.ws.close();
+  // Kick off optional slow-AI chat submissions concurrently during the live run.
+  if (chatService && chatSlowMs > 0) {
+    const tempUser = await prisma.user.create({
+      data: {
+        email: `load-chat-${Date.now()}@example.com`,
+        name: 'Load Test Fan',
+        passwordHash: 'not-used-in-direct-service-call',
+        role: 'fan'
+      }
+    });
+    chatTestUserId = tempUser.id;
+    const chatCount = Math.max(3, Math.min(8, Math.floor(durationSec / 6)));
+    for (let i = 0; i < chatCount; i++) {
+      const timer = setTimeout(() => {
+        if (shuttingDown) return;
+        chatService
+          .submitMessage({
+            matchId: 'demo',
+            userId: tempUser.id,
+            text: `Live slow-AI load cheer #${i + 1}`
+          })
+          .then((saved) => {
+            chatSent += 1;
+            chatMessageIds.push(saved.id);
+          })
+          .catch(() => {});
+      }, 2000 + i * 4000);
+      chatTimers.push(timer);
+    }
   }
-  console.log(`Disconnected ${reconnectSubset.length} clients for reconnect-replay check...`);
 
-  await new Promise((r) => setTimeout(r, reconnectWindowMs));
+  let reconnectSubset: TrackedClient[] = [];
+  if (noReconnect) {
+    await new Promise((r) => setTimeout(r, durationSec * 1000));
+  } else {
+    // Mid-run reconnect recovery test on 10 clients (disconnect, let ~4 deliveries pass, reconnect with exact cursor).
+    reconnectSubset = clients.slice(0, Math.min(10, Math.floor(numClients / 5)));
+    const reconnectAtMs = Math.max(5000, Math.floor((durationSec * 1000) / 2));
+    const reconnectWindowMs = Math.min(10_000, Math.max(6000, intervalMs * 4));
 
-  // Reconnect subset with exact last processed seq and verify every missed ball replays before live events.
-  await Promise.all(
-    reconnectSubset.map((c) => {
-      const since = seqAtDisconnect.get(c.id) ?? startCursor;
-      return new Promise<void>((resolve, reject) => {
-        const ws = new WebSocket(`${wsBase}?matchId=demo&since=${since}`);
-        const replaySeqs: number[] = [];
-        const postReplayLiveSeqs: number[] = [];
-        let replayFinished = false;
-        ws.on('message', (raw) => {
-          const msg = JSON.parse(String(raw)) as WsServerMessage;
-          if (msg.type === 'replay_complete') {
-            replayFinished = true;
-            c.reconnectReplayOrdered = replaySeqs.every((s, idx) => idx === 0 || s === replaySeqs[idx - 1]! + 1);
-          } else if (msg.type === 'ball') {
-            if (!replayFinished) replaySeqs.push(msg.seq);
-            else postReplayLiveSeqs.push(msg.seq);
-          }
+    await new Promise((r) => setTimeout(r, reconnectAtMs));
+
+    const seqAtDisconnect = new Map<number, number>();
+    for (const c of reconnectSubset) {
+      c.disconnectedForReconnectTest = true;
+      seqAtDisconnect.set(c.id, c.lastSeq);
+      c.ws.close();
+    }
+    console.log(`Disconnected ${reconnectSubset.length} clients for reconnect-replay check...`);
+
+    await new Promise((r) => setTimeout(r, reconnectWindowMs));
+
+    // Reconnect subset with exact last processed seq and verify every missed ball replays before live events.
+    await Promise.all(
+      reconnectSubset.map((c) => {
+        const since = seqAtDisconnect.get(c.id) ?? startCursor;
+        return new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(`${wsBase}?matchId=demo&since=${since}`);
+          const replaySeqs: number[] = [];
+          const postReplayLiveSeqs: number[] = [];
+          let replayFinished = false;
+          ws.on('message', (raw) => {
+            const msg = JSON.parse(String(raw)) as WsServerMessage;
+            if (msg.type === 'replay_complete') {
+              replayFinished = true;
+              c.reconnectReplayOrdered = replaySeqs.every((s, idx) => idx === 0 || s === replaySeqs[idx - 1]! + 1);
+            } else if (msg.type === 'ball') {
+              if (!replayFinished) replaySeqs.push(msg.seq);
+              else postReplayLiveSeqs.push(msg.seq);
+            }
+          });
+          c.disconnectedForReconnectTest = false;
+          attachHandlers(c, ws);
+          ws.once('open', () => resolve());
+          ws.once('error', reject);
         });
-        c.disconnectedForReconnectTest = false;
-        attachHandlers(c, ws);
-        ws.once('open', () => resolve());
-        ws.once('error', reject);
-      });
-    })
-  );
+      })
+    );
 
-  const remainingMs = Math.max(5000, durationSec * 1000 - reconnectAtMs - reconnectWindowMs);
-  await new Promise((r) => setTimeout(r, remainingMs));
+    const remainingMs = Math.max(5000, durationSec * 1000 - reconnectAtMs - reconnectWindowMs);
+    await new Promise((r) => setTimeout(r, remainingMs));
+  }
 
-  // Stop simulator and wait briefly for final delivery fan-out to arrive.
+  // Stop simulator & clear chat timers; wait briefly for final delivery fan-out to arrive.
   shuttingDown = true;
+  for (const t of chatTimers) clearTimeout(t);
   await simulator.stop();
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise((r) => setTimeout(r, chatSlowMs > 0 ? chatSlowMs + 1000 : 1500));
 
   const endCursor = committedSeqs.length ? committedSeqs[committedSeqs.length - 1]! : startCursor;
   const expectedDeliveries = committedSeqs.length;
@@ -359,11 +454,35 @@ async function main() {
       avg: commitIntervals.length ? Math.round(commitIntervals.reduce((a, b) => a + b, 0) / commitIntervals.length) : 0,
       max: commitIntervals.length ? Math.max(...commitIntervals) : 0,
       over3000ms: commitIntervals.filter((x) => x > 3000).length
-    }
+    },
+    chatWorkload:
+      chatSlowMs > 0
+        ? {
+            injectedModerationDelayMs: chatSlowMs,
+            chatSent,
+            expectedChatFanout: chatSent * numClients,
+            chatBroadcastReceived,
+            moderationAvgMs: moderationLatenciesMs.length
+              ? Math.round(moderationLatenciesMs.reduce((a, b) => a + b, 0) / moderationLatenciesMs.length)
+              : 0,
+            chatDeliveryAvgMs: chatLatenciesMs.length
+              ? Math.round(chatLatenciesMs.reduce((a, b) => a + b, 0) / chatLatenciesMs.length)
+              : 0
+          }
+        : null
   };
 
   console.log('=== LOAD TEST RESULTS ===');
   console.log(JSON.stringify(report, null, 2));
+
+  // Clean up any synthetic chat load test user/messages from krikbuzz_test
+  if (chatMessageIds.length > 0) {
+    await prisma.chatMessage.deleteMany({ where: { id: { in: chatMessageIds } } });
+  }
+  if (chatTestUserId) {
+    await prisma.chatMessage.deleteMany({ where: { userId: chatTestUserId } });
+    await prisma.user.deleteMany({ where: { id: chatTestUserId } });
+  }
 
   for (const c of clients) {
     try { c.ws.close(); } catch {}

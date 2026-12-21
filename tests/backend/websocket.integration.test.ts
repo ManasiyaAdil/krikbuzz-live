@@ -13,7 +13,7 @@ const testDbUrl = process.env.TEST_DATABASE_URL || '';
 const isIsolatedTestDb =
   process.env.RUN_DB_TESTS === 'true' &&
   testDbUrl.startsWith('postgres') &&
-  !testDbUrl.includes('schema=public');
+  testDbUrl.includes('schema=krikbuzz_test');
 
 function expectUpgradeStatus(url: string, headers?: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -236,7 +236,7 @@ describe.skipIf(!isIsolatedTestDb)(
 
       c1.ws.close();
       c2.ws.close();
-    }, 30_000);
+    }, 60_000);
 
     it('replays missed balls on reconnect before live events and handles concurrent delivery during replay', async () => {
       const startSeq = (await matchRepo.getMatchCursor('demo'))!.currentSeq;

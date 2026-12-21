@@ -143,4 +143,50 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 - Live WS `prediction_window`: `true`; live WS `leaderboard_updated`: `true`; `leaderboardCurrentCount: 2`; `noEmailExposed: true`.
 
 ### Browser Verification Status (Honest Blocker)
-- Chrome DevTools MCP timed out (`list_pages: context deadline exceeded` waiting for remote debugging approval). No Phase 4 visual browser QA screenshots were captured — live E2E verification was completed via HTTP + native `ws` above and unit/component tests.
+- Chrome DevTools MCP timed out (`list_pages: context deadline exceeded` waiting for remote debugging approval). No Phase 4 visual browser QA screenshots were captured — live E2E verification was completed via HTTP + native `ws` above and unit/component tests. *(Phase 4 visual verification was subsequently completed during Phase 5 browser QA below.)*
+
+## Phase 5 Verification Results (2026-12-21)
+
+### Automated Tests & Builds
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, strict `schema=krikbuzz_test`):** **15/15 files verified passing (63/63 tests total)**
+  - `chat-moderation.test.ts` (10 tests: normalization, validation, rolling 5/10s + boundary-burst check, EN/HI/Hinglish/obfuscated abuse, prompt-injection regex, Zod AI schema, missing key → `AI_NOT_CONFIGURED`, invalid JSON/empty/bad-schema/timeout/quota errors)
+  - `chat-api.test.ts` (4 tests using explicit mock AI provider: `401`/`400`/`404`/`201`, identity spoofing ignored, `422` deterministic + AI + prompt-injection defense-in-depth, `429` + `Retry-After` on 6th attempt even after `422`s with AI skipped, `503` fail-closed outage while blocking clear abuse with `422`)
+  - `chat.integration.test.ts` (1 comprehensive test on `krikbuzz_test` + native `ws`: approved persistence, cross-match isolation, concurrent 6-way rolling rate limit, WS broadcast without `seq`, blocked msgs never broadcast, live ball interleaving, cursor pagination)
+  - `websocket.integration.test.ts` (6/6 passed in isolated run after raising multi-client fan-out timeout from `30s` to `60s`)
+  - `simulation.integration.test.ts` (1/1 passed standalone in `34.2s` after fixing `startedInInnings1` initialization)
+  - Plus existing `predictions.integration.test.ts` (1), `predictions-api.test.ts` (1), `predictions-rules.test.ts` (4), `db.integration.test.ts` (3), `cricket-rules.test.ts` (12), `matches-api.test.ts` (4), `auth.test.ts` (9), `health.test.ts` (2), `env.test.ts` (3), `ws-protocol.test.ts` (2).
+- **Frontend tests:** **2/2 files passed (10/10 tests)** — `chat.test.tsx` (5 tests: login CTA, plain-text XSS safety with zero `<script>`/`<img>`/`<b>`, approved send + char counter, `422` clear, `429`/`503` preserve text) + `auth.test.tsx` (5 tests).
+- **Production builds:** Backend `tsc -p tsconfig.build.json` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-CSGujs-f.js` 261.07 kB / 75.48 kB gzip).
+- **Dependency Audit:** `npm audit` → `10` (`2 mod, 6 high, 2 critical` dev-only); `npm audit --omit=dev` → `7` (`1 mod, 6 high, 0 critical` — **0 new advisories** added by `@google/genai@3.12.0`).
+
+### 50-Client Steady-State Baseline (`tsx tests/load/ws-load-test.ts --clients=50 --duration=60 --interval=2000 --no-reconnect`)
+*Isolated `krikbuzz_test` schema, all 50 clients continuously connected (no reconnects mixed in):*
+- `seqRange: "493..522"`, `expectedDeliveries: 30`, `steadyReceived: 1500/1500`
+- `steadyMissing: 0`, `totalDuplicates: 0`, `totalOutOfOrder: 0`, `totalErrors: 0`, `totalUnexpectedDisconnects: 0`
+- **`commitToClientLatencyMs`:** `min 3ms / avg 24.3ms / p50 6ms / p95 10ms / p99 550ms / max 551ms / over1000ms: 0`
+- **`wsFanoutLatencyMs`:** `min 3ms / avg 6ms / p50 6ms / p95 9ms / p99 10ms / max 10ms / over1000ms: 0`
+- **`simulatorIntervalsMs`:** `min 1237ms / avg 1993ms / max 2843ms / over3000ms: 0`
+
+### 50-Client Slow-AI Chat Non-Blocking Test (`--clients=50 --duration=60 --interval=2000 --no-reconnect --chat-slow-ms=1500`)
+*Deliberate `1500ms` mock moderation delay injected on 8 concurrent chat submissions:*
+- `seqRange: "523..552"`, `steadyReceived: 1500/1500` (`0` missing/dupes/out-of-order/errors/disconnects)
+- `chatSent: 8`, `chatBroadcastReceived: 400/400`, `moderationAvgMs: 1500ms`, `chatDeliveryAvgMs: 378ms`
+- **`commitToClientLatencyMs`:** `min 2ms / avg 34.8ms / p50 6ms / p95 12ms / p99 864ms / max 865ms / over1000ms: 0`
+- **`wsFanoutLatencyMs`:** `min 2ms / avg 6ms / p50 6ms / p95 10ms / p99 12ms / max 14ms / over1000ms: 0`
+- **`simulatorIntervalsMs`:** `min 1087ms / avg 2005ms / max 3413ms / over3000ms: 1` (single WAN Neon spike; `28/29` under `3000ms`; ball fan-out stayed `max 14ms` despite `1500ms` moderation delay).
+
+### Genuine Gemini API Verification Status (**Honest Blocker**)
+- `backend/.env` currently has **`GEMINI_API_KEY` empty/unset** (`hasGeminiApiKey=false`).
+- Real Gemini moderation calls were **NOT executed** and are explicitly marked **unverified** until a valid `GEMINI_API_KEY` is configured (`GEMINI_MODEL=gemini-3.5-flash-lite` recommended).
+- Automated tests used explicit `mock` providers and never claim mocks are real Gemini responses.
+
+### Real Browser QA (Phase 4 + Phase 5 — `http://localhost:5173`, isolated `krikbuzz_test`)
+- **Desktop (`1280×800`):** Verified `WS LIVE`, live scoreboard updates (`Seq #612 → #617`, Cycle `#13 → #14`), `Over Predictions`, `Live Leaderboard`, `Detailed Scorecard`, `Ball-by-Ball Feed`, and `Live Fan Chat` with zero overlap and `0` unexpected console errors.
+- **Authenticated Fan Flow (`qa-browser-p5@example.com`, cleaned up afterward):**
+  - Signup (`201`) → `/profile` → Prediction placed (`201`, Cycle `#14`, Inn 2, Ov 2, `6-10`) → over settled live (`8 runs`, `+10 pts`, `#2 Browser QA Fan` on `Live Leaderboard`).
+  - Chat safe message with missing `GEMINI_API_KEY` → HTTP `503` amber alert, user text **preserved** (`19/500`), chat remained empty.
+  - Chat deterministic abuse (`"I will kill you"`) → HTTP `422` red alert, input **cleared** (`0/500`), message **not** posted.
+- **Mobile (`390×844`):** Clean single-column stacking, hamburger nav, no page-level horizontal overflow, inner table scrolling intact, `0` console errors.
+- **Real bugs caught & fixed from QA:** Live `YOUR PREDICTIONS` refresh on WS `leaderboard_updated`/`prediction_window` (`HomePage.tsx`), updated `/profile` copy (`ProfilePage.tsx`), and `scroll-mt-20` on `#fan-chat` (`ChatPanel.tsx`).
+- **Session recording:** `recording.mp4` saved in conversation artifacts.

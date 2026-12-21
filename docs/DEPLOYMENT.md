@@ -19,6 +19,9 @@
 - `JWT_EXPIRES_IN=7d`
 - `FRONTEND_URL` (exact deployed frontend HTTPS URL)
 - `CORS_ORIGINS` (exact allowed origin(s), comma-separated)
+- `AI_PROVIDER=gemini`
+- `GEMINI_API_KEY` (required in production for approved fan chat — fail-closed `503` if unset)
+- `GEMINI_MODEL=gemini-3.5-flash-lite`
 - `LOG_LEVEL=info`
 
 ### Frontend
