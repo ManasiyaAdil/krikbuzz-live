@@ -44,5 +44,6 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 | `prisma migrate deploy` (using unpooled URL) | Passed — applied `20261221000000_init/migration.sql` |
 | `prisma migrate status` | Passed — `Database schema is up to date!` |
 | `npm run db:seed` (run twice) | Passed idempotently — `teams: 2, players: 22, matches: 1, matchCycles: 1, innings: 2, users: 0, predictions: 0, chatMessages: 0` |
-| `RUN_DB_TESTS=true npm run test:backend` | Passed — **4/4 test files passed (15/15 tests, 0 skipped)** |
-| Live Neon auth E2E smoke test (with cleanup) | Passed — health `200`, signup w/ role escalation blocked `201` (`role: "fan"`, bcrypt hash verified in DB), duplicate `409`, login `200`, `/me` `200`, `/admin/status` `403`, temp user deleted (`0` remaining) |
+| `RUN_DB_TESTS=true npm test` | Passed — Backend: **4/4 test files passed (17/17 tests, 0 skipped)** including 3 live Neon PostgreSQL integration tests (seeded `demo` graph, unique email `P2002`, full signup/role-block/login/`/me`/admin `403` with cleanup); Frontend: **1/1 test file passed (4/4 tests)** |
+| `npm run typecheck` & `npm run build` | Passed — backend `tsc` and frontend `tsc -b && vite build` exited `0` |
+| Prisma CLI & DB Ping | `prisma 6.19.3` / `@prisma/client 6.19.3` connected to **PostgreSQL 18.7** (`neondb`, schema `public`, 11 tables) |
