@@ -47,3 +47,26 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 | `RUN_DB_TESTS=true npm test` | Passed — Backend: **4/4 test files passed (17/17 tests, 0 skipped)** including 3 live Neon PostgreSQL integration tests (seeded `demo` graph, unique email `P2002`, full signup/role-block/login/`/me`/admin `403` with cleanup); Frontend: **1/1 test file passed (4/4 tests)** |
 | `npm run typecheck` & `npm run build` | Passed — backend `tsc` and frontend `tsc -b && vite build` exited `0` |
 | Prisma CLI & DB Ping | `prisma 6.19.3` / `@prisma/client 6.19.3` connected to **PostgreSQL 18.7** (`neondb`, schema `public`, 11 tables) |
+
+## Phase 2 Verification Results (2026-12-21)
+
+### Remaining Phase 1 Gaps Closed
+- **Secret scan (tracked files + full Git history):** `envTracked: []`, `fileHits: 0`, `historyHits: 0` (no credentials committed).
+- **`npm audit` (full):** 10 advisories (`2 moderate`, `6 high`, `2 critical` — `vitest`/`tinypool`/`@vitest/mocker` dev-only).
+- **`npm audit --omit=dev`:** 7 advisories (`1 moderate`, `6 high`, `0 critical` — `prisma`/`@prisma/config`/`deepmerge-ts`/`effect`, `react-router`/`react-router-dom`, `zod`; major-version breaking upgrades intentionally deferred).
+- **Isolated test schema (`krikbuzz_test`):** Migration applied, seed executed twice idempotently (`teams: 2, players: 22, matches: 1, matchCycles: 1, innings: 2`), `create-admin.ts` provisioned admin, login returned `200` (`role: "admin"`), `GET /api/admin/status` returned `200`.
+
+### Automated Tests & Builds
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, isolated `krikbuzz_test` schema):** **7/7 files passed (34/34 tests)** — `cricket-rules.test.ts` (12), `matches-api.test.ts` (4), `auth.test.ts` (9), `health.test.ts` (2), `env.test.ts` (3), `db.integration.test.ts` (3), `simulation.integration.test.ts` (1 comprehensive: rollback, 6-way concurrency, `P2002`, restart recovery, full looping cycle).
+- **Frontend tests:** **1/1 file passed (5/5 tests)**.
+- **Production builds:** Backend `tsc` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-fbFNoeWT.js` 228.45 kB / 67.88 kB gzip).
+
+### Live Simulator Soak & Restart Recovery (Neon PostgreSQL)
+- **Baseline 65s soak (`BALL_INTERVAL_MS=2500`, pre-optimization):** 22 deliveries (`seq 1..22`), `seqMonotonic: true`, `matchExact: true` (`40/0`, `3.3 ov`), `min 2358ms / avg 3024ms / max 3671ms` (`11/21` under 3000ms), `stderrLength: 0`.
+- **Restart recovery:** Stopped Run #1 (`SIGTERM`) at `seq 22`, started Run #2 → resumed cleanly with `newBallsAfterRestart: [23, 24]`, `continuousWithoutReset: true`.
+- **Optimized 32s soak (`BALL_INTERVAL_MS=2000` + roster cache):** 16 deliveries (`seq 27..42`), **`min 1925ms / avg 2038ms / max 2504ms` (`15/15` under 3000ms)**.
+
+### Browser Verification (`http://localhost:5173`)
+- **Desktop (`1280×800`):** Live auto-updating HTTP polling verified (`Seq #73 → #94 → #99`), natural cycle rollovers observed (`Cycle #1: Deccan Volt won by 7 runs`, `Cycle #2: Deccan Volt won by 10 wickets`, `Cycle #3: DVT 44/0 (3.3 ov)`), innings tab switcher worked, `0` console errors, `0` warnings, `favicon.svg 200`.
+- **Mobile (`390×844`):** Initial check caught horizontal overflow on Scorecard/Ball-by-Ball cards; fixed with `min-w-0` grid/card constraints + inner `overflow-x-auto` table wrappers. Re-verified visually in fresh `390×844` screenshot: flush alignment, zero overflow, footer updated to `Phase 2 Live Simulation Build`.

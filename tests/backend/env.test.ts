@@ -12,7 +12,7 @@ describe('Environment validation', () => {
     expect(env.GEMINI_API_KEY).toBeUndefined();
     expect(env.REDIS_URL).toBeUndefined();
     expect(env.DEMO_MATCH_ID).toBe('demo');
-    expect(env.BALL_INTERVAL_MS).toBe(3000);
+    expect(env.BALL_INTERVAL_MS).toBe(2000);
   });
 
   it('fails if JWT_SECRET is missing or too short', () => {

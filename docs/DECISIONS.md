@@ -27,3 +27,15 @@
 ## ADR-007: Fictional Teams & Honest Phase 1 UI
 - **Decision:** Seed two original fictional teams (**Deccan Volt** and **Coastal Titans**) with 11 fictional players each. Phase 2–6 UI modules are marked as upcoming rather than mocked with fake live scores.
 - **Why:** Avoids trademark/impersonation issues and satisfies engineering honesty guidelines.
+
+## ADR-008: Row-Level `FOR UPDATE` Locking + Roster Caching in Simulation Engine
+- **Decision:** Serialize all deliveries per match using PostgreSQL `SELECT id FROM matches WHERE id = $1 FOR UPDATE` inside a Prisma interactive transaction, and cache immutable fictional team/player rosters per `matchId` in memory inside `PrismaMatchRepository`.
+- **Why:** Guarantees atomic sequence allocation, prevents duplicate deliveries under concurrent requests/instances, and reduced WAN round-trips against Singapore Neon — lowering measured delivery intervals from `avg 3024ms` (11/21 under 3s) down to `avg 2038ms` (`max 2504ms`, 15/15 under 3s).
+
+## ADR-009: Defer Major Breaking Dependency Upgrades from `npm audit`
+- **Decision:** Document existing `npm audit` advisories instead of running `npm audit fix --force`.
+- **Why:** All remaining fixes require major breaking upgrades (`zod@4`, `react-router-dom@7`, `vitest@5`, or upstream Prisma config dependency updates). Mitigations are active: bounded Zod schemas, client-only SPA routing without SSR `deserializeErrors` or untrusted redirects, and dev-only Vitest.
+
+## ADR-010: Single-Source-of-Truth Batting & Bowling Stats
+- **Decision:** Compute batter and bowler statistics directly from committed `Ball` rows per innings rather than maintaining duplicate mutable stat counters.
+- **Why:** For a 5-over showcase (~30–40 balls per innings), aggregation is instantaneous and eliminates any risk of stats drifting out of sync with delivery history.

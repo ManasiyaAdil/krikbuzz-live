@@ -1,49 +1,37 @@
 # Architecture — Krikbuzz Live
 
-## Overview
-Krikbuzz Live uses a clean, modular full-stack architecture separating the React SPA frontend, Express API backend, PostgreSQL persistence layer (via Prisma ORM), and planned WebSocket/Redis/AI services.
+## Overview (Through Phase 2)
 
 ```mermaid
 flowchart LR
-  Browser["React + Vite Frontend"] -->|REST HTTPS / JSON| API["Express API (TypeScript)"]
-  Browser -.->|Phase 3: Native WS| WS["ws Server"]
+  Browser["React + Vite Frontend (2.5s HTTP Polling)"] -->|REST JSON| API["Express API (TypeScript)"]
+  Scheduler["MatchSimulatorScheduler (chained setTimeout)"] --> MatchService["MatchService"]
   API --> AuthMW["Auth & RBAC Middleware"]
-  AuthMW --> Services["Domain Services"]
-  Services --> Repos["Repository Layer (Prisma)"]
-  Repos --> PG[("PostgreSQL")]
-  WS -.-> Redis[("Redis Pub/Sub (Phase 8)")]
-  Services -.-> AI["AI Provider Abstraction (Gemini)"]
+  API --> MatchService
+  MatchService --> MatchRepo["PrismaMatchRepository (SELECT FOR UPDATE)"]
+  MatchService --> EventBus["InProcessMatchEventBus (Phase 3 WS hook)"]
+  MatchRepo --> Rules["Pure Cricket Rules & Stats Engine"]
+  MatchRepo --> PG[("Neon PostgreSQL 18.7")]
+  EventBus -.-> WS["Phase 3: Native ws Hub"]
 ```
 
-## Backend Layering (`backend/src/`)
-1. **Config (`config/`)**: Zod-validated environment configuration (`env.ts`) and secret-redacting JSON logger (`logger.ts`).
-2. **Middleware (`middleware/`)**: Request ID assignment, Helmet security headers, CORS allowlist, auth rate limiter, Zod validation, JWT authentication + DB role verification, 404 handler, and centralized error handler.
-3. **Routes (`routes/`)**: Thin HTTP route declarations mapping paths to middleware and controllers.
-4. **Controllers (`controllers/`)**: Translate validated HTTP requests into service calls and exact contract responses.
-5. **Services (`services/`)**: Business logic (`AuthService`, `TokenService`). Enforces security rules such as always assigning `role: "fan"` on public signup.
-6. **Repositories (`repositories/`)**: Parameterized PostgreSQL queries via Prisma behind clean interfaces (`UserRepository`) enabling isolated unit testing without replacing PostgreSQL in production.
+## Cricket Simulation Components (`backend/src/`)
+1. **`cricket/rules.ts`**: Pure, side-effect-free scoring rules, overs formatting (`floor(legalBalls/6).legalBalls%6`), CRR/RRR/SR/Econ math (zero-safe), delivery generator with injectable `RandomSource`, deterministic factual description builder, and `applyDelivery()` transition function.
+2. **`cricket/stats.ts`**: Aggregates batting (`runs`, `ballsFaced` excluding wides but including no-balls, `4s`, `6s`, `SR`, dismissal) and bowling (`legalBalls`, `overs`, `runsConceded`, `wickets`, `wides`, `noBalls`, `Econ`) directly from committed `Ball` rows (single source of truth).
+3. **`cricket/events.ts`**: Defines post-commit domain events (`over_started`, `ball_committed`, `over_completed`, `innings_completed`, `match_cycle_completed`) and `MatchEventPublisher` interface ready for Phase 3 WebSocket broadcasting and Phase 4 predictions.
+4. **`cricket/simulator.ts`**: Sequential chained-`setTimeout` scheduler with `inFlight` lock, graceful shutdown, and zero overlapping ticks. Default cadence `BALL_INTERVAL_MS=2000`.
+5. **`repositories/match.repository.ts`**:
+   - Wraps every delivery in a PostgreSQL transaction using `SELECT id FROM matches WHERE id = $1 FOR UPDATE` to serialize concurrent simulator ticks, multi-instance writers, and manual admin requests.
+   - Atomically allocates `currentSeq + 1`, inserts `Ball`, updates `Innings`, and handles over/innings/match-cycle transitions without ever resetting `seq` or `Match.id = "demo"`.
+   - Caches immutable fictional team/player rosters per `matchId` to reduce WAN database round-trips per tick.
+6. **`services/match.service.ts`**: Shared entry point for both automatic ticks and `POST /api/matches/:id/simulate`. Publishes domain events **strictly after** database commit.
 
-## Frontend Layering (`frontend/src/`)
-- **Context (`context/AuthContext.tsx`)**: Manages JWT token persistence and server-verified session hydration (`GET /api/auth/me`).
-- **API Client (`lib/api.ts`)**: Typed `fetch` wrapper with centralized error handling (`ApiError`).
-- **Components (`components/`)**: Original brand mark, accessible responsive Navbar, StatusBadge, ProtectedRoute UX guard.
-- **Pages (`pages/`)**: `HomePage`, `LoginPage`, `SignupPage`, `ProfilePage`, `AdminPage`, `NotFoundPage`.
+## Restart Recovery & Loop Isolation
+- On restart, the scheduler resumes from persisted `matches`, `match_cycles`, and `innings` rows.
+- When Cycle `N` completes (chase achieved, overs exhausted, or 10 wickets lost), Cycle `N` is marked `completed` with `winnerTeamId` and `resultText`, and Cycle `N+1` is immediately created (alternating batting-first team). Historical cycles, innings, and balls remain intact; `match.currentSeq` keeps increasing monotonically.
 
-## Database Design (PostgreSQL + Prisma)
-Core relational models defined in `backend/prisma/schema.prisma`:
-- `User` (`email` unique, `password_hash`, `role` enum `fan | admin`)
-- `Team`, `Player` (fictional squads for simulated match)
-- `Match` (string PK allowing exact `"demo"`, `current_seq` monotonically increasing across restarts and match loops)
-- `MatchCycle` (separates each demo loop internally so scorecards, innings, and predictions never collide)
-- `Innings` (one per cycle and innings number, tracks legal balls, wickets, runs, extras, striker/non-striker/bowler)
-- `Ball` (`@@unique([matchId, seq])`, ordered replay index)
-- `Prediction` (`@@unique([userId, matchCycleId, inningsNumber, overNumber])`, locked atomically in Phase 4)
-- `ChatMessage` (indexed for match history and rolling rate limit)
-- `InningsSummary` (stores 3 grounded highlights per innings in Phase 6)
-
-## Security Boundaries
-- Backend enforces all authentication, role checks, validation, and data integrity.
-- Client-supplied `role` fields are ignored/stripped on public signup and hardcoded to `fan`.
-- `authenticate` middleware verifies JWT signature, issuer, audience, algorithm (`HS256`), and reloads the user's authoritative role from the database.
-- Errors never leak stack traces or secrets in production responses.
-- Frontend `ProtectedRoute` is for UX convenience only; security relies solely on backend middleware.
+## Simplified Rules & Known Limitations (Honest Scope)
+- **Format:** Simulated 5-over showcase (30 legal balls per innings, max 10 wickets).
+- **Dismissals:** Supports `bowled`, `caught`, `lbw`, `stumped`, and `hit_wicket` on legal deliveries only. Wickets are intentionally excluded on no-balls and wides; `run_out`, `bye`, and `leg_bye` are not generated in Phase 2.
+- **Real-time transport:** Phase 2 uses temporary 2.5s HTTP polling in the UI; native WebSocket push arrives in Phase 3.
+- **Descriptions:** Delivery descriptions are deterministic factual templates (`isAiGenerated: false`); Gemini AI commentary arrives in Phase 6.

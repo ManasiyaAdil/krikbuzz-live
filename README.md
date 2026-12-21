@@ -4,87 +4,42 @@ A real-time simulated cricket match centre built for the **Full Stack Developer 
 
 > **Disclaimer:** Krikbuzz Live simulates fictional teams (**Deccan Volt** vs **Coastal Titans**) and fictional players. Simulated scores are clearly labeled and are not real international cricket results.
 
-## Current Status: Phase 1 (Foundation, Database Schema, Auth & UI Shell)
+## Current Status: Phase 2 (Cricket Simulation Engine & Live Scoreboard)
 
-Implemented in Phase 1:
-- Monorepo layout (`frontend/`, `backend/`, `tests/`, `docs/`, `.github/`)
-- Express + strict TypeScript backend with Helmet, restricted CORS, rate limiting, Zod validation, structured JSON logging, and centralized error handling
-- PostgreSQL + Prisma ORM schema (all core models, unique constraints, indexes) and offline-generated initial SQL migration
-- Idempotent seed script (`demo` match + 2 fictional teams with 11 fictional players each — no fake users/chat/predictions)
-- Secure admin provisioning script reading from env vars or interactive input (no hardcoded passwords)
-- Exact endpoints: `GET /api/health`, `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/admin/status`
-- React + Vite + TypeScript + Tailwind CSS mobile-first shell with live `/api/health` check, Signup, Login, Profile, and Admin RBAC verification pages
-- Unit tests (Vitest + Supertest + React Testing Library) and CI workflow
+Implemented through Phase 2:
+- **Phase 1:** Express + strict TypeScript, PostgreSQL + Prisma 6.19.3 (Neon verified), bcrypt/JWT auth, backend RBAC, Helmet, CORS, rate limit, Zod validation, responsive UI shell, CI workflow
+- **Phase 2:**
+  - Pure deterministic-testable cricket rules engine (`backend/src/cricket/rules.ts`, `stats.ts`, `events.ts`)
+  - Always-live simulated 5-over match (`id: "demo"`) looping forever across `MatchCycle`s with globally monotonic `Ball.seq`
+  - Transaction-safe PostgreSQL row-locked engine (`SELECT ... FOR UPDATE`) ensuring zero duplicate sequences under concurrent ticks or manual triggers
+  - Automatic `MatchSimulatorScheduler` (default `BALL_INTERVAL_MS=2000` for headroom under 3s requirement) with chained `setTimeout`, restart recovery, and graceful shutdown
+  - Exact endpoints: `GET /api/matches`, `GET /api/matches/:id/balls?since=0`, `GET /api/matches/:id/scorecard`, and admin-only `POST /api/matches/:id/simulate`
+  - Live connected scoreboard, innings scorecard switcher, recent delivery pills, deterministic ball-by-ball feed (labeled clearly as deterministic, NOT AI), and temporary HTTP polling (`2.5s`)
+  - Admin dashboard manual `Simulate 1 Delivery` control
 
 **Not yet implemented (scheduled):**
-- Phase 2: Cricket simulation engine & scoreboard (`POST /api/matches/:id/simulate`, `GET /api/matches`)
-- Phase 3: Native WebSocket (`/ws?matchId=demo&since=0`), replay, heartbeat
-- Phase 4: Predictions & leaderboard
-- Phase 5: Fan chat, rate limit (5/10s), AI moderation (HTTP 422)
-- Phase 6: AI commentary, Ask the Match, innings summary
-- Phase 7–9: Complete UX, Redis scaling, bonus features, performance & deployment
+- Phase 3: Native WebSocket (`/ws?matchId=demo&since=0`), ordered missed-ball replay before live events
+- Phase 4: Over predictions (`0-5`, `6-10`, `11+`) & live leaderboard
+- Phase 5: Fan chat, 5 msg/10s rate limit, AI moderation (`422`)
+- Phase 6: AI commentary, grounded Q&A (`Ask the Match`), innings summary
+- Phase 7–9: Complete UX, Redis scaling, bonus features, benchmark & deployment
 
 ## Quick Start (Local)
-
-### Prerequisites
-- Node.js >= 20 (tested with v22.13.1)
-- npm >= 10
-- PostgreSQL 16 (via Docker Compose or local PostgreSQL installation)
-
-### 1. Environment Setup
-Copy `.env.example` to `backend/.env` and fill in `DATABASE_URL` and a strong `JWT_SECRET`:
-```bash
-cp .env.example backend/.env
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
-Optionally copy frontend variables to `frontend/.env`:
-```env
-VITE_API_URL=http://localhost:4000
-VITE_WS_URL=ws://localhost:4000/ws
-```
-
-### 2. Start PostgreSQL (with Docker Compose)
-```bash
-docker compose up -d postgres
-```
-
-### 3. Install, Migrate & Seed
-```bash
+```powershell
+Copy-Item .env.example backend\.env   # Fill DATABASE_URL & 32+ char JWT_SECRET
 npm install
 npm run db:generate
 npm run db:deploy
 npm run db:seed
+npm run dev:backend                   # Starts API + automatic "demo" simulator
+npm run dev:frontend                  # Starts Vite dev server at http://localhost:5173
 ```
-
-### 4. Provision an Admin Account (Optional)
-```bash
-# PowerShell
-$env:ADMIN_EMAIL="admin@example.com"
-$env:ADMIN_PASSWORD="YourStrongPassword123!"
-$env:ADMIN_NAME="Match Admin"
-npm run db:create-admin
-```
-
-### 5. Run Dev Servers
-```bash
-# Terminal 1
-npm run dev:backend
-
-# Terminal 2
-npm run dev:frontend
-```
-
-Backend: `http://localhost:4000` (health check: `http://localhost:4000/api/health`)
-Frontend: `http://localhost:5173`
 
 ## Scripts
 - `npm run typecheck` — strict TypeScript checks across backend & frontend
-- `npm test` — runs backend & frontend Vitest suites
+- `npm test` — unit & API contract tests (DB integration tests require `RUN_DB_TESTS=true` + isolated `TEST_DATABASE_URL`)
 - `npm run build` — production builds for backend & frontend
-- `npm run db:validate` — validates Prisma schema
-- `npm run db:generate` — generates Prisma Client
-- `npm run db:deploy` — applies migrations to PostgreSQL
-- `npm run db:seed` — idempotently seeds teams, players, and `demo` match
+- `npm run db:validate` / `db:generate` / `db:deploy` / `db:seed` / `db:create-admin`
 
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
