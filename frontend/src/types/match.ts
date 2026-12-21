@@ -156,3 +156,58 @@ export interface SimulateResponse {
   ball: BallItem;
   match: MatchSummary;
 }
+
+export type WsConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'error';
+
+export interface WsScoreboardSnapshot {
+  status: MatchStatus;
+  cycleNumber: number;
+  inningsNumber: number;
+  inningsStatus: InningsStatus;
+  battingTeamId: string;
+  battingTeamName: string;
+  battingTeamShortName: string;
+  bowlingTeamId: string;
+  bowlingTeamName: string;
+  bowlingTeamShortName: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  currentOverNumber: number;
+  extras: number;
+  wides: number;
+  noBalls: number;
+  runRate: number;
+  targetRuns: number | null;
+  requiredRunRate: number | null;
+  remainingLegalBalls: number;
+  lastCompletedResult: {
+    cycleNumber: number;
+    resultText: string | null;
+    winnerTeamId: string | null;
+  } | null;
+}
+
+export interface WsBallMessage extends BallItem {
+  type: 'ball';
+  isReplay: boolean;
+  committedAt: string;
+  broadcastAt: string;
+  scoreboard?: WsScoreboardSnapshot;
+}
+
+export interface WsReplayCompleteMessage {
+  type: 'replay_complete';
+  matchId: string;
+  lastSeq: number;
+  replayedCount: number;
+}
+
+export interface WsErrorMessage {
+  type: 'error';
+  code: string;
+  error: string;
+}
+
+export type WsServerMessage = WsBallMessage | WsReplayCompleteMessage | WsErrorMessage;

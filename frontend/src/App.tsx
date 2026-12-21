@@ -45,7 +45,7 @@ export function App() {
             Krikbuzz Live · Simulated cricket match centre. Scores and teams are fictional for
             demonstration.
           </p>
-          <p className="font-mono text-[11px]">Phase 2 Live Simulation Build</p>
+          <p className="font-mono text-[11px]">Phase 3 Realtime WebSocket Build</p>
         </div>
       </footer>
     </div>

@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -7,29 +6,22 @@ import {
   Bot,
   Loader2,
   MessageSquare,
-  Radio,
   RefreshCw,
   ShieldCheck,
   Target,
-  Trophy
+  Trophy,
+  Wifi,
+  WifiOff
 } from 'lucide-react';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
-import type { BallItem, MatchScorecard, MatchSummary } from '../types/match';
+import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
+import type { WsConnectionState } from '../types/match';
 
 const DEMO_MATCH_ID = 'demo';
-// Temporary HTTP polling interval until Phase 3 implements native WebSocket push.
-const POLL_INTERVAL_MS = 2500;
 
 const UPCOMING_MODULES = [
-  {
-    title: 'Native WebSocket Replay',
-    phase: 'Phase 3',
-    description: 'Ordered missed-ball replay over /ws before live events under 1s delivery.',
-    icon: Radio
-  },
   {
     title: 'Over Predictions',
     phase: 'Phase 4',
@@ -62,79 +54,68 @@ const UPCOMING_MODULES = [
   }
 ];
 
+function getConnectionBadge(state: WsConnectionState): {
+  label: string;
+  tone: 'volt' | 'sky' | 'warn' | 'live' | 'muted';
+  pulse: boolean;
+} {
+  switch (state) {
+    case 'live':
+      return { label: 'WS Live', tone: 'volt', pulse: true };
+    case 'connecting':
+      return { label: 'Connecting…', tone: 'sky', pulse: true };
+    case 'reconnecting':
+      return { label: 'Reconnecting…', tone: 'warn', pulse: true };
+    case 'offline':
+      return { label: 'Offline', tone: 'live', pulse: false };
+    case 'error':
+      return { label: 'WS Error', tone: 'live', pulse: false };
+  }
+}
+
 export function HomePage() {
   const { user, isAuthenticated } = useAuth();
-  const [match, setMatch] = useState<MatchSummary | null>(null);
-  const [balls, setBalls] = useState<BallItem[]>([]);
-  const [scorecard, setScorecard] = useState<MatchScorecard | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
-  const lastSeqRef = useRef<number>(0);
+  const {
+    match,
+    balls,
+    scorecard,
+    connectionState,
+    lastSeq,
+    lastEventAt,
+    loading,
+    error,
+    flashKind,
+    refreshNow
+  } = useMatchWebSocket(DEMO_MATCH_ID);
 
-  const syncMatchData = useCallback(async () => {
-    try {
-      const [matchesRes, scorecardRes, ballsRes] = await Promise.all([
-        api.getMatches(),
-        api.getScorecard(DEMO_MATCH_ID),
-        api.getBalls(DEMO_MATCH_ID, lastSeqRef.current)
-      ]);
-
-      const demo =
-        matchesRes.matches.find((m) => m.id === DEMO_MATCH_ID) ?? matchesRes.matches[0] ?? null;
-      setMatch(demo);
-      setScorecard(scorecardRes);
-      setApiOnline(true);
-      setError(null);
-      setLastSyncedAt(new Date());
-
-      if (ballsRes.balls.length > 0) {
-        const newestSeq = ballsRes.balls[ballsRes.balls.length - 1]!.seq;
-        lastSeqRef.current = Math.max(lastSeqRef.current, newestSeq);
-        setBalls((prev) => {
-          const seen = new Set(prev.map((b) => b.seq));
-          const merged = [...prev];
-          for (const b of ballsRes.balls) {
-            if (!seen.has(b.seq)) {
-              seen.add(b.seq);
-              merged.push(b);
-            }
-          }
-          merged.sort((a, b) => a.seq - b.seq);
-          // Retain up to latest 150 deliveries in the UI feed for snappy rendering.
-          return merged.length > 150 ? merged.slice(merged.length - 150) : merged;
-        });
-      }
-    } catch (err) {
-      setApiOnline(false);
-      setError(err instanceof Error ? err.message : 'Unable to fetch match data.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void syncMatchData();
-    const timer = window.setInterval(() => {
-      void syncMatchData();
-    }, POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [syncMatchData]);
+  const connBadge = getConnectionBadge(connectionState);
 
   const currentCycleBalls = match?.currentCycle
-    ? balls.filter((b) => b.matchCycleId === match.currentCycle!.id)
+    ? balls.filter(
+        (b) =>
+          b.matchCycleId === match.currentCycle!.id ||
+          b.cycleNumber === match.currentCycle!.cycleNumber
+      )
     : balls;
   const recentBalls = currentCycleBalls.slice(-12).reverse();
   const feedBalls = [...balls].reverse().slice(0, 40);
   const inn = match?.currentInnings ?? null;
+
+  const flashBorderClass =
+    flashKind === 'wicket'
+      ? 'border-stadium-live shadow-[0_0_28px_-6px_rgba(239,68,68,0.55)]'
+      : flashKind === 'six'
+        ? 'border-stadium-sky shadow-[0_0_28px_-6px_rgba(56,189,248,0.5)]'
+        : flashKind === 'four'
+          ? 'border-stadium-volt shadow-[0_0_28px_-6px_rgba(185,242,39,0.5)]'
+          : 'border-stadium-border';
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       {/* Live Scoreboard Hero Card */}
       <section
         aria-labelledby="scoreboard-hero-heading"
-        className="stadium-grid relative overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-5 shadow-card sm:p-8"
+        className={`stadium-grid relative overflow-hidden rounded-3xl border bg-stadium-surface/95 p-5 shadow-card motion-safe:transition-all motion-safe:duration-300 sm:p-8 ${flashBorderClass}`}
       >
         <div
           className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-stadium-volt/10 blur-3xl"
@@ -149,59 +130,71 @@ export function HomePage() {
           {/* Status bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              {match?.status === 'live' ? (
+              {match?.status === 'live' && connectionState === 'live' ? (
                 <StatusBadge tone="live" pulse>
                   Live
                 </StatusBadge>
               ) : (
-                <StatusBadge tone="warn">Scheduled</StatusBadge>
+                <StatusBadge tone="muted">
+                  {connectionState === 'offline' ? 'Paused (Offline)' : match?.status ?? 'Loading'}
+                </StatusBadge>
               )}
               <StatusBadge tone="sky">Simulated Match</StatusBadge>
-              <StatusBadge tone="muted">HTTP Polling · 2.5s (WS in Phase 3)</StatusBadge>
-              {apiOnline === null ? (
-                <StatusBadge tone="muted">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  Connecting…
+              <StatusBadge tone={connBadge.tone} pulse={connBadge.pulse}>
+                {connectionState === 'offline' || connectionState === 'error' ? (
+                  <WifiOff className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Wifi className="h-3 w-3" aria-hidden="true" />
+                )}
+                {connBadge.label}
+              </StatusBadge>
+              {flashKind ? (
+                <StatusBadge
+                  tone={flashKind === 'wicket' ? 'live' : flashKind === 'six' ? 'sky' : 'volt'}
+                >
+                  {flashKind === 'wicket' ? 'WICKET!' : flashKind === 'six' ? 'SIX!' : 'FOUR!'}
                 </StatusBadge>
-              ) : apiOnline ? (
-                <StatusBadge tone="volt" pulse>
-                  API Online
-                </StatusBadge>
-              ) : (
-                <StatusBadge tone="live">API Offline</StatusBadge>
-              )}
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2 font-mono text-[11px] text-stadium-muted">
               <span>
                 Match ID: <strong className="text-stadium-volt">{match?.id ?? DEMO_MATCH_ID}</strong>
               </span>
-              {match ? (
-                <span>
-                  · Seq: <strong className="text-stadium-text">#{match.currentSeq}</strong>
-                </span>
-              ) : null}
+              <span>
+                · Seq: <strong className="text-stadium-text">#{lastSeq}</strong>
+              </span>
               <button
                 type="button"
-                onClick={() => void syncMatchData()}
+                onClick={refreshNow}
                 className="ml-1 inline-flex items-center gap-1 rounded-md border border-stadium-border bg-stadium-bg px-2 py-1 text-[10px] font-semibold text-stadium-muted hover:text-stadium-text"
-                aria-label="Refresh live scoreboard"
+                aria-label="Reconnect and reconcile live scoreboard"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                Refresh
+                Sync
               </button>
             </div>
           </div>
 
-          {error ? (
+          {connectionState === 'reconnecting' || connectionState === 'offline' || error ? (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-xl border border-stadium-live/40 bg-stadium-live/10 p-3 text-xs text-red-200"
+              className={`mt-4 flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                connectionState === 'reconnecting'
+                  ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+                  : 'border-stadium-live/40 bg-stadium-live/10 text-red-200'
+              }`}
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-stadium-live" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Live sync error — retrying automatically</p>
-                <p className="mt-0.5 text-red-200/80">{error}</p>
+                <p className="font-semibold">
+                  {connectionState === 'offline'
+                    ? 'You are offline — showing last consistent scoreboard'
+                    : connectionState === 'reconnecting'
+                      ? 'Connection lost — reconnecting and replaying missed deliveries automatically…'
+                      : 'Realtime connection error'}
+                </p>
+                {error ? <p className="mt-0.5 opacity-85">{error}</p> : null}
               </div>
             </div>
           ) : null}
@@ -209,7 +202,7 @@ export function HomePage() {
           {loading && !match ? (
             <div className="mt-8 flex items-center gap-3 py-8 text-sm text-stadium-muted" role="status">
               <Loader2 className="h-5 w-5 animate-spin text-stadium-volt" aria-hidden="true" />
-              Loading live simulated match state from PostgreSQL…
+              Loading match state and connecting native WebSocket…
             </div>
           ) : match ? (
             <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr] lg:items-center">
@@ -224,8 +217,8 @@ export function HomePage() {
                   id="scoreboard-hero-heading"
                   className="mt-2 font-display text-2xl font-bold tracking-tight text-stadium-text sm:text-3xl"
                 >
-                  {match.teamA.name}{' '}
-                  <span className="text-stadium-muted">vs</span> {match.teamB.name}
+                  {match.teamA.name} <span className="text-stadium-muted">vs</span>{' '}
+                  {match.teamB.name}
                 </h1>
 
                 {inn ? (
@@ -282,7 +275,6 @@ export function HomePage() {
                   </div>
                 ) : null}
 
-                {/* Previous cycle result banner */}
                 {match.lastCompletedResult?.resultText ? (
                   <p className="mt-4 rounded-xl border border-stadium-sky/30 bg-stadium-sky/10 px-3.5 py-2 text-xs text-stadium-sky">
                     <strong>Last result (Cycle #{match.lastCompletedResult.cycleNumber}):</strong>{' '}
@@ -291,7 +283,7 @@ export function HomePage() {
                 ) : null}
               </div>
 
-              {/* Right Column: Teams + Recent Balls + Quick Actions */}
+              {/* Right Column: Teams + Recent Balls */}
               <div className="space-y-4 rounded-2xl border border-stadium-border bg-stadium-bg/80 p-4 sm:p-5">
                 <div className="space-y-2.5">
                   {[match.teamA, match.teamB].map((team) => {
@@ -354,9 +346,9 @@ export function HomePage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stadium-border/70 pt-3">
                   <span className="text-[11px] text-stadium-muted">
-                    {lastSyncedAt
-                      ? `Synced ${lastSyncedAt.toLocaleTimeString()}`
-                      : 'Not synced yet'}
+                    {lastEventAt
+                      ? `Updated ${lastEventAt.toLocaleTimeString()}`
+                      : 'Awaiting event…'}
                   </span>
                   {isAuthenticated ? (
                     <Link
@@ -395,7 +387,7 @@ export function HomePage() {
           scorecard={scorecard}
           loading={loading}
           error={error}
-          onRetry={() => void syncMatchData()}
+          onRetry={refreshNow}
         />
 
         <section
@@ -408,7 +400,7 @@ export function HomePage() {
                 Ball-by-Ball Feed
               </h2>
               <p className="text-xs text-stadium-muted">
-                Deterministic factual descriptions (AI commentary in Phase 6)
+                Native WebSocket stream · Deterministic descriptions (AI in Phase 6)
               </p>
             </div>
             <StatusBadge tone="muted">{feedBalls.length} shown</StatusBadge>
@@ -417,8 +409,7 @@ export function HomePage() {
           <div className="mt-4 max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
             {feedBalls.length === 0 ? (
               <div className="rounded-2xl border border-stadium-border bg-stadium-bg/70 p-6 text-center text-xs text-stadium-muted">
-                No deliveries committed yet. The simulator runs automatically when the backend is
-                started with PostgreSQL configured.
+                No deliveries received yet. Live events will appear here over WebSocket automatically.
               </div>
             ) : (
               feedBalls.map((ball) => {
@@ -457,13 +448,13 @@ export function HomePage() {
         </section>
       </div>
 
-      {/* Upcoming Modules (Honest Phase 3–6 Status) */}
+      {/* Upcoming Modules (Honest Phase 4–6 Status) */}
       <section aria-labelledby="roadmap-heading" className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="roadmap-heading" className="font-display text-xl font-bold text-stadium-text">
             Upcoming Modules
           </h2>
-          <span className="text-xs text-stadium-muted">Scheduled in Phases 3–6</span>
+          <span className="text-xs text-stadium-muted">Scheduled in Phases 4–6</span>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
