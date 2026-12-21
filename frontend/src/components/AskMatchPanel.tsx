@@ -76,7 +76,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     <section
       id="ask-match"
       aria-labelledby="ask-match-heading"
-      className="flex min-w-0 max-w-full scroll-mt-20 flex-col overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-4 shadow-card sm:p-6"
+      className="flex min-w-0 max-w-full scroll-mt-32 flex-col overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-4 shadow-card sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -132,7 +132,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
               setQuestion(e.target.value);
               if (errorBanner) setErrorBanner(null);
             }}
-            placeholder="Ask about scores, top scorer, run rate, wickets…"
+            placeholder="Ask about score, batters, wickets…"
             className="min-w-0 flex-1 rounded-xl border border-stadium-border bg-stadium-bg px-3.5 py-2.5 text-sm text-stadium-text placeholder:text-stadium-muted/60 focus:border-stadium-sky focus:outline-none focus:ring-2 focus:ring-stadium-sky/25 disabled:opacity-60"
           />
           <button

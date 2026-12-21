@@ -102,8 +102,9 @@ export function ScorecardPanel({
 
   return (
     <section
+      id="scorecard"
       aria-labelledby="scorecard-heading"
-      className="min-w-0 max-w-full overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/90 p-4 shadow-card sm:p-6"
+      className="min-w-0 max-w-full scroll-mt-32 overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/90 p-4 shadow-card sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -138,7 +139,7 @@ export function ScorecardPanel({
         </div>
       </div>
 
-      {/* Summary strip */}
+      {/* Summary strip + mobile scroll cue */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stadium-border bg-stadium-bg/75 px-4 py-3">
         <div className="flex items-baseline gap-2">
           <span className="font-display text-base font-bold text-stadium-text">
@@ -159,6 +160,9 @@ export function ScorecardPanel({
           </span>
         </div>
       </div>
+      <p className="mt-2.5 text-right font-mono text-[10px] uppercase tracking-wider text-stadium-muted sm:hidden">
+        Swipe tables sideways for full stats →
+      </p>
 
       {/* Batting Table */}
       <div className="mt-5">
@@ -255,11 +259,15 @@ export function ScorecardPanel({
                 activeInn.bowling.map((bw) => (
                   <tr
                     key={bw.playerId}
-                    className={bw.isCurrentBowler ? 'bg-stadium-sky/[0.04]' : 'bg-transparent'}
+                    className={
+                      activeInn.status === 'in_progress' && bw.isCurrentBowler
+                        ? 'bg-stadium-sky/[0.04]'
+                        : 'bg-transparent'
+                    }
                   >
                     <td className="px-3.5 py-2.5 font-medium text-stadium-text">
                       {bw.name}
-                      {bw.isCurrentBowler ? (
+                      {activeInn.status === 'in_progress' && bw.isCurrentBowler ? (
                         <span className="ml-1.5 font-mono text-[10px] text-stadium-sky">
                           BOWLING
                         </span>

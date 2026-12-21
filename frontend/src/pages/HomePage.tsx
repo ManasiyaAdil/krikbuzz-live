@@ -13,6 +13,7 @@ import { AskMatchPanel } from '../components/AskMatchPanel';
 import { ChatPanel } from '../components/ChatPanel';
 import { InningsSummaryPanel } from '../components/InningsSummaryPanel';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
+import { MatchCharts } from '../components/MatchCharts';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
 import { StatusBadge } from '../components/StatusBadge';
@@ -98,7 +99,7 @@ export function HomePage() {
       setWindowLoading(false);
     }
 
-    if (token) {
+    if (isAuthenticated && token) {
       try {
         const mine = await api.getMyPredictions(DEMO_MATCH_ID, token);
         setMyPredictions(mine.predictions);
@@ -110,7 +111,7 @@ export function HomePage() {
       setMyPredictions([]);
       setMyTotalPoints(0);
     }
-  }, [setPredictionWindow, token]);
+  }, [isAuthenticated, setPredictionWindow, token]);
 
   const loadLeaderboard = useCallback(
     async (scope: 'all' | 'current') => {
@@ -146,7 +147,7 @@ export function HomePage() {
   useEffect(() => {
     if (wsPredictionWindow) {
       setWindowInfo(wsPredictionWindow);
-      if (token) {
+      if (isAuthenticated && token) {
         api
           .getMyPredictions(DEMO_MATCH_ID, token)
           .then((mine) => {
@@ -158,7 +159,7 @@ export function HomePage() {
           });
       }
     }
-  }, [wsPredictionWindow, token]);
+  }, [wsPredictionWindow, isAuthenticated, token]);
 
   // Apply live WS cumulative leaderboard pushes immediately (when viewing All Cycles)
   // and refresh personal prediction history so settled results/points update without page reload.
@@ -169,7 +170,7 @@ export function HomePage() {
       setLbError(null);
       setLbLoading(false);
     }
-    if (token) {
+    if (isAuthenticated && token) {
       api
         .getMyPredictions(DEMO_MATCH_ID, token)
         .then((mine) => {
@@ -180,7 +181,7 @@ export function HomePage() {
           // Keep last known personal history if transient error occurs.
         });
     }
-  }, [liveLeaderboard, lbScope, token]);
+  }, [liveLeaderboard, lbScope, isAuthenticated, token]);
 
   // Fetch initial chat history and re-sync on reconnect (merging by ID so newer WS messages are NEVER overwritten!).
   useEffect(() => {
@@ -258,7 +259,7 @@ export function HomePage() {
           b.cycleNumber === match.currentCycle!.cycleNumber
       )
     : balls;
-  const recentBalls = currentCycleBalls.slice(-12).reverse();
+  const recentBalls = currentCycleBalls.slice(-10).reverse();
   const feedBalls = [...balls].reverse().slice(0, 40);
   const inn = match?.currentInnings ?? null;
 
@@ -275,8 +276,9 @@ export function HomePage() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       {/* Live Scoreboard Hero Card */}
       <section
+        id="live-score"
         aria-labelledby="scoreboard-hero-heading"
-        className={`stadium-grid relative overflow-hidden rounded-3xl border bg-stadium-surface/95 p-5 shadow-card motion-safe:transition-all motion-safe:duration-300 sm:p-8 ${flashBorderClass}`}
+        className={`stadium-grid relative min-w-0 max-w-full scroll-mt-32 overflow-hidden rounded-3xl border bg-stadium-surface/95 p-4 shadow-card motion-safe:transition-all motion-safe:duration-300 sm:p-8 ${flashBorderClass}`}
       >
         <div
           className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-stadium-volt/10 blur-3xl"
@@ -318,7 +320,7 @@ export function HomePage() {
               ) : null}
             </div>
 
-            <div className="flex items-center gap-2 font-mono text-[11px] text-stadium-muted">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-stadium-muted">
               <span>
                 Match ID: <strong className="text-stadium-volt">{match?.id ?? DEMO_MATCH_ID}</strong>
               </span>
@@ -366,9 +368,9 @@ export function HomePage() {
               Loading match state and connecting native WebSocket…
             </div>
           ) : match ? (
-            <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr] lg:items-center">
+            <div className="mt-6 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr] lg:items-center">
               {/* Primary Score Readout */}
-              <div>
+              <div className="min-w-0">
                 <p className="font-mono text-xs uppercase tracking-[0.16em] text-stadium-muted">
                   {match.formatLabel} · Cycle #{match.currentCycle?.cycleNumber ?? 1} ·{' '}
                   {inn ? `Innings ${inn.inningsNumber} of 2` : 'Pre-match'}
@@ -376,7 +378,7 @@ export function HomePage() {
 
                 <h1
                   id="scoreboard-hero-heading"
-                  className="mt-2 font-display text-2xl font-bold tracking-tight text-stadium-text sm:text-3xl"
+                  className="mt-2 break-words font-display text-2xl font-bold tracking-tight text-stadium-text sm:text-3xl"
                 >
                   {match.teamA.name} <span className="text-stadium-muted">vs</span>{' '}
                   {match.teamB.name}
@@ -445,7 +447,7 @@ export function HomePage() {
               </div>
 
               {/* Right Column: Teams + Recent Balls */}
-              <div className="space-y-4 rounded-2xl border border-stadium-border bg-stadium-bg/80 p-4 sm:p-5">
+              <div className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-stadium-border bg-stadium-bg/80 p-3.5 sm:p-5">
                 <div className="space-y-2.5">
                   {[match.teamA, match.teamB].map((team) => {
                     const isBatting = inn?.battingTeamId === team.id;
@@ -488,14 +490,14 @@ export function HomePage() {
                   {recentBalls.length === 0 ? (
                     <p className="text-xs text-stadium-muted">Waiting for first delivery…</p>
                   ) : (
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                       {recentBalls.map((ball) => {
                         const badge = getBallBadge(ball);
                         return (
                           <span
                             key={ball.seq}
                             title={`Seq #${ball.seq} · Over ${ball.over} · ${ball.description ?? ''}`}
-                            className={`inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full border px-1.5 font-mono text-[11px] font-bold ${badge.className}`}
+                            className={`inline-flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] font-bold ${badge.className}`}
                           >
                             {badge.label}
                           </span>
@@ -542,8 +544,42 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Predictions & Live Leaderboard (Phase 4) */}
-      <div className="mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Quick Section Jump Navigation (mobile & desktop friendly) */}
+      <nav
+        aria-label="Match sections"
+        className="no-scrollbar sticky top-16 z-30 mt-5 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-stadium-border/90 bg-stadium-bg/92 px-2 py-2 backdrop-blur-md"
+      >
+        {[
+          { href: '#live-score', label: 'Live' },
+          { href: '#charts', label: 'Momentum' },
+          { href: '#predictions', label: 'Predictions' },
+          { href: '#scorecard', label: 'Scorecard' },
+          { href: '#fan-chat', label: 'Chat' },
+          { href: '#ask-match', label: 'Ask AI' },
+          { href: '#innings-summaries', label: 'Summaries' }
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-stadium-muted transition hover:bg-stadium-elevated hover:text-stadium-volt"
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      {/* Real-time Cricket Momentum Charts (derived strictly from stored balls) */}
+      <div className="mt-6">
+        <MatchCharts
+          balls={balls}
+          cycleNumber={match?.currentCycle?.cycleNumber ?? null}
+          inningsNumber={inn?.inningsNumber ?? null}
+          battingShortName={inn?.battingTeamShortName ?? null}
+        />
+      </div>
+
+      {/* Predictions & Live Leaderboard */}
+      <div id="predictions" className="mt-8 grid min-w-0 scroll-mt-32 grid-cols-1 gap-6 lg:grid-cols-2">
         <PredictionPanel
           matchId={DEMO_MATCH_ID}
           windowInfo={windowInfo}
@@ -603,7 +639,7 @@ export function HomePage() {
             <StatusBadge tone="muted">{feedBalls.length} shown</StatusBadge>
           </div>
 
-          <div className="mt-4 max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
+          <div className="dark-scroll mt-4 max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
             {feedBalls.length === 0 ? (
               <div className="rounded-2xl border border-stadium-border bg-stadium-bg/70 p-6 text-center text-xs text-stadium-muted">
                 No deliveries received yet. Live events will appear here over WebSocket automatically.

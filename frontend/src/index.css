@@ -2,10 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --kb-bg: #080d18;
+  --kb-surface: #111827;
+  --kb-elevated: #172033;
+  --kb-border: #1e293b;
+  --kb-volt: #b9f227;
+  --kb-sky: #38bdf8;
+  --kb-text: #f8fafc;
+  --kb-muted: #94a3b8;
+  --kb-live: #ef4444;
+  --kb-radius-card: 1.5rem;
+  --kb-radius-control: 0.75rem;
+  --kb-shadow-card: 0 18px 40px -22px rgba(2, 6, 23, 0.85);
+  --kb-duration-fast: 150ms;
+  --kb-duration-normal: 260ms;
+  --kb-focus-ring: #b9f227;
+}
+
 @layer base {
   html {
-    background-color: #080d18;
-    color: #f8fafc;
+    background-color: var(--kb-bg);
+    color: var(--kb-text);
     scroll-behavior: smooth;
   }
 
@@ -13,13 +31,13 @@
     min-height: 100vh;
     overflow-x: hidden;
     background-image:
-      radial-gradient(circle at 12% 0%, rgba(185, 242, 39, 0.08), transparent 36%),
-      radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 34%),
+      radial-gradient(circle at 12% 0%, rgba(185, 242, 39, 0.06), transparent 34%),
+      radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.06), transparent 32%),
       linear-gradient(180deg, #080d18 0%, #091020 100%);
   }
 
   :focus-visible {
-    outline: 2px solid #b9f227;
+    outline: 2px solid var(--kb-focus-ring);
     outline-offset: 2px;
   }
 }
@@ -38,9 +56,33 @@
 
 .stadium-grid {
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
   background-size: 36px 36px;
+}
+
+/* Hide scrollbars cleanly on horizontal chip strips while preserving scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.dark-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+.dark-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.dark-scroll::-webkit-scrollbar-thumb {
+  background-color: #334155;
+  border-radius: 9999px;
+}
+.dark-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .skip-link {
@@ -55,7 +97,7 @@
   top: 1rem;
   padding: 0.625rem 1rem;
   border-radius: 0.5rem;
-  background: #b9f227;
-  color: #080d18;
+  background: var(--kb-volt);
+  color: var(--kb-bg);
   font-weight: 700;
 }

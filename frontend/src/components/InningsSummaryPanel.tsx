@@ -17,7 +17,7 @@ export function InningsSummaryPanel({
     <section
       id="innings-summaries"
       aria-labelledby="innings-summary-heading"
-      className="flex min-w-0 max-w-full scroll-mt-20 flex-col overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-4 shadow-card sm:p-6"
+      className="flex min-w-0 max-w-full scroll-mt-32 flex-col overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-4 shadow-card sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">

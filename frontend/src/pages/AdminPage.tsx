@@ -71,7 +71,7 @@ export function AdminPage() {
               </p>
             </div>
           </div>
-          <StatusBadge tone="volt">Phase 2 Active</StatusBadge>
+          <StatusBadge tone="volt">Admin Verified</StatusBadge>
         </div>
 
         {loading ? (
