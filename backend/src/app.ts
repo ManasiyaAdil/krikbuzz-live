@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { GeminiAiProvider } from './ai/gemini.provider';
+import { InMemorySlidingWindowRateLimiter } from './chat/rate-limiter';
 import type { AppEnv } from './config/env';
 import { createLogger, type Logger } from './config/logger';
 import { InProcessMatchEventBus, type MatchEventPublisher } from './cricket/events';
@@ -9,12 +11,14 @@ import { createErrorHandler } from './middleware/error.middleware';
 import { notFoundMiddleware } from './middleware/not-found.middleware';
 import { createAuthRateLimiter } from './middleware/rate-limit.middleware';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
+import { PrismaChatRepository } from './repositories/chat.repository';
 import { PrismaMatchRepository } from './repositories/match.repository';
 import { PrismaPredictionRepository } from './repositories/prediction.repository';
 import { getPrismaClient } from './repositories/prisma';
 import { PrismaUserRepository, type UserRepository } from './repositories/user.repository';
 import { createApiRouter } from './routes';
 import { AuthService } from './services/auth.service';
+import { ChatService } from './services/chat.service';
 import { MatchService } from './services/match.service';
 import { PredictionService } from './services/prediction.service';
 import { TokenService } from './services/token.service';
@@ -25,6 +29,7 @@ export interface AppDependencies {
   userRepository?: UserRepository;
   matchService?: MatchService;
   predictionService?: PredictionService;
+  chatService?: ChatService;
   eventPublisher?: MatchEventPublisher;
   bcryptRounds?: number;
   disableRateLimit?: boolean;
@@ -33,7 +38,11 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Express {
   const { env } = deps;
   const logger = deps.logger ?? createLogger(env.LOG_LEVEL);
-  const needsPrisma = !deps.userRepository || !deps.matchService || !deps.predictionService;
+  const needsPrisma =
+    !deps.userRepository ||
+    !deps.matchService ||
+    !deps.predictionService ||
+    !deps.chatService;
   const prisma = needsPrisma ? getPrismaClient() : null;
   const userRepository = deps.userRepository ?? new PrismaUserRepository(prisma!);
   const eventPublisher = deps.eventPublisher ?? new InProcessMatchEventBus();
@@ -51,6 +60,19 @@ export function createApp(deps: AppDependencies): Express {
       null,
       logger
     );
+  const chatService =
+    deps.chatService ??
+    new ChatService({
+      chatRepository: new PrismaChatRepository(prisma!),
+      rateLimiter: new InMemorySlidingWindowRateLimiter(5, 10_000),
+      aiProvider: new GeminiAiProvider({
+        apiKey: env.GEMINI_API_KEY,
+        model: env.GEMINI_MODEL
+      }),
+      realtimePublisher: null,
+      logger
+    });
+
   const tokenService = new TokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const authService = new AuthService(userRepository, tokenService, deps.bcryptRounds);
   const authenticate = createAuthenticateMiddleware(tokenService, userRepository);
@@ -113,6 +135,7 @@ export function createApp(deps: AppDependencies): Express {
       authService,
       matchService,
       predictionService,
+      chatService,
       authenticate,
       authRateLimiter
     })

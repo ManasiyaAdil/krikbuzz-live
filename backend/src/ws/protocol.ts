@@ -98,12 +98,25 @@ export interface WsLeaderboardUpdatedMessage {
   updatedAt: string;
 }
 
+export interface WsChatMessage {
+  type: 'chat';
+  matchId: string;
+  message: {
+    id: string;
+    userId: string;
+    name: string;
+    text: string;
+    createdAt: string;
+  };
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsStatusMessage
   | WsErrorMessage
   | WsPredictionWindowMessage
-  | WsLeaderboardUpdatedMessage;
+  | WsLeaderboardUpdatedMessage
+  | WsChatMessage;
 
 export interface ParsedUpgradeParams {
   matchId: string;

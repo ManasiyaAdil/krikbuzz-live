@@ -19,6 +19,7 @@
     "db:create-admin": "tsx prisma/create-admin.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "@prisma/client": "^6.5.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",

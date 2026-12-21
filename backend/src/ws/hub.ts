@@ -5,6 +5,7 @@ import type { Logger } from '../config/logger';
 import type { BallCommittedEvent, MatchEventPublisher } from '../cricket/events';
 import type { BallDTO, PrismaMatchRepository } from '../repositories/match.repository';
 import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
+import type { PublicChatMessageDTO } from '../repositories/chat.repository';
 import { parseUpgradeRequest, type WsBallMessage } from './protocol';
 import { InProcessWsBroadcastTransport, type WsBroadcastTransport } from './publisher';
 
@@ -251,6 +252,23 @@ export class MatchWebSocketHub {
       matchId,
       leaderboard,
       updatedAt: new Date().toISOString()
+    });
+  }
+
+  /**
+   * Broadcasts an approved, persisted fan chat message (no fake ball `seq`, no emails/private fields).
+   */
+  publishChatMessage(message: PublicChatMessageDTO): void {
+    this.broadcastNonBall(message.matchId, {
+      type: 'chat',
+      matchId: message.matchId,
+      message: {
+        id: message.id,
+        userId: message.userId,
+        name: message.name,
+        text: message.text,
+        createdAt: message.createdAt
+      }
     });
   }
 

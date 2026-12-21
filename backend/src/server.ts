@@ -1,13 +1,17 @@
 import 'dotenv/config';
 import http from 'node:http';
+import { DEFAULT_GEMINI_MODEL, GeminiAiProvider } from './ai/gemini.provider';
 import { createApp } from './app';
+import { InMemorySlidingWindowRateLimiter } from './chat/rate-limiter';
 import { getEnv } from './config/env';
 import { createLogger } from './config/logger';
 import { InProcessMatchEventBus } from './cricket/events';
 import { MatchSimulatorScheduler } from './cricket/simulator';
+import { PrismaChatRepository } from './repositories/chat.repository';
 import { PrismaMatchRepository } from './repositories/match.repository';
 import { PrismaPredictionRepository } from './repositories/prediction.repository';
 import { disconnectPrisma, getPrismaClient } from './repositories/prisma';
+import { ChatService } from './services/chat.service';
 import { MatchService } from './services/match.service';
 import { PredictionService } from './services/prediction.service';
 import { MatchWebSocketHub } from './ws/hub';
@@ -18,7 +22,7 @@ async function bootstrap(): Promise<void> {
 
   if (!env.DATABASE_URL) {
     logger.warn(
-      'DATABASE_URL is not configured. Health endpoint will work, but database routes, simulator, predictions, and WebSocket hub are disabled until PostgreSQL is configured.'
+      'DATABASE_URL is not configured. Health endpoint will work, but database routes, simulator, predictions, chat, and WebSocket hub are disabled until PostgreSQL is configured.'
     );
   }
 
@@ -26,6 +30,7 @@ async function bootstrap(): Promise<void> {
   const prisma = env.DATABASE_URL ? getPrismaClient() : null;
   const matchRepository = prisma ? new PrismaMatchRepository(prisma) : null;
   const predictionRepository = prisma ? new PrismaPredictionRepository(prisma) : null;
+  const chatRepository = prisma ? new PrismaChatRepository(prisma) : null;
 
   const matchService = matchRepository
     ? new MatchService({
@@ -53,7 +58,29 @@ async function bootstrap(): Promise<void> {
     ? new PredictionService(predictionRepository, eventPublisher, wsHub, logger)
     : undefined;
 
-  const app = createApp({ env, logger, matchService, predictionService, eventPublisher });
+  const aiProvider = new GeminiAiProvider({
+    apiKey: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
+  });
+
+  const chatService = chatRepository
+    ? new ChatService({
+        chatRepository,
+        rateLimiter: new InMemorySlidingWindowRateLimiter(5, 10_000),
+        aiProvider,
+        realtimePublisher: wsHub,
+        logger
+      })
+    : undefined;
+
+  const app = createApp({
+    env,
+    logger,
+    matchService,
+    predictionService,
+    chatService,
+    eventPublisher
+  });
   const server = http.createServer(app);
 
   if (wsHub) {
@@ -62,7 +89,6 @@ async function bootstrap(): Promise<void> {
 
   if (predictionService) {
     predictionService.startLifecycleListener();
-    // Durable crash recovery: settle any completed-over predictions stranded before last restart.
     await predictionService.recoverPendingSettlements(env.DEMO_MATCH_ID);
   }
 
@@ -84,10 +110,13 @@ async function bootstrap(): Promise<void> {
       databaseConfigured: Boolean(env.DATABASE_URL),
       websocketEnabled: Boolean(wsHub),
       predictionsEnabled: Boolean(predictionService),
+      chatEnabled: Boolean(chatService),
       simulatorEnabled: Boolean(simulator),
       demoMatchId: env.DEMO_MATCH_ID,
       ballIntervalMs: env.BALL_INTERVAL_MS,
-      aiConfigured: Boolean(env.GEMINI_API_KEY),
+      aiProvider: aiProvider.providerName,
+      aiModel: aiProvider.modelName,
+      aiConfigured: aiProvider.isConfigured(),
       redisConfigured: Boolean(env.REDIS_URL)
     });
     simulator?.start();
@@ -115,7 +144,7 @@ async function bootstrap(): Promise<void> {
           await wsHub.close();
         }
         await disconnectPrisma();
-        logger.info('HTTP server, simulator, predictions, WebSocket hub, and database closed cleanly');
+        logger.info('HTTP server, simulator, predictions, chat, WebSocket hub, and database closed cleanly');
         process.exit(0);
       } catch (error) {
         logger.error('Error during shutdown cleanup', {

@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import type { AuthService } from '../services/auth.service';
+import type { ChatService } from '../services/chat.service';
 import type { MatchService } from '../services/match.service';
 import type { PredictionService } from '../services/prediction.service';
 import { createAdminRouter } from './admin.routes';
@@ -11,6 +12,7 @@ interface ApiRouterDeps {
   authService: AuthService;
   matchService: MatchService;
   predictionService: PredictionService;
+  chatService: ChatService;
   authenticate: RequestHandler;
   authRateLimiter: RequestHandler;
 }
@@ -22,7 +24,12 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
   router.use('/auth', createAuthRouter(deps.authService, deps.authenticate, deps.authRateLimiter));
   router.use(
     '/matches',
-    createMatchRouter(deps.matchService, deps.predictionService, deps.authenticate)
+    createMatchRouter(
+      deps.matchService,
+      deps.predictionService,
+      deps.chatService,
+      deps.authenticate
+    )
   );
   router.use('/admin', createAdminRouter(deps.authenticate));
 
