@@ -3,7 +3,11 @@ import http from 'node:http';
 import { createApp } from './app';
 import { getEnv } from './config/env';
 import { createLogger } from './config/logger';
-import { disconnectPrisma } from './repositories/prisma';
+import { InProcessMatchEventBus } from './cricket/events';
+import { MatchSimulatorScheduler } from './cricket/simulator';
+import { PrismaMatchRepository } from './repositories/match.repository';
+import { disconnectPrisma, getPrismaClient } from './repositories/prisma';
+import { MatchService } from './services/match.service';
 
 function bootstrap(): void {
   const env = getEnv();
@@ -11,12 +15,31 @@ function bootstrap(): void {
 
   if (!env.DATABASE_URL) {
     logger.warn(
-      'DATABASE_URL is not configured. Health endpoint will work, but authentication and database routes will return HTTP 503 until PostgreSQL is configured.'
+      'DATABASE_URL is not configured. Health endpoint will work, but database routes and match simulator are disabled until PostgreSQL is configured.'
     );
   }
 
-  const app = createApp({ env, logger });
+  const eventPublisher = new InProcessMatchEventBus();
+  const prisma = env.DATABASE_URL ? getPrismaClient() : null;
+  const matchService = prisma
+    ? new MatchService({
+        matchRepository: new PrismaMatchRepository(prisma),
+        eventPublisher
+      })
+    : undefined;
+
+  const app = createApp({ env, logger, matchService, eventPublisher });
   const server = http.createServer(app);
+
+  let simulator: MatchSimulatorScheduler | null = null;
+  if (env.SIMULATOR_ENABLED && matchService) {
+    simulator = new MatchSimulatorScheduler({
+      matchId: env.DEMO_MATCH_ID,
+      intervalMs: env.BALL_INTERVAL_MS,
+      matchService,
+      logger
+    });
+  }
 
   server.listen(env.PORT, () => {
     logger.info('Krikbuzz Live backend listening', {
@@ -24,9 +47,13 @@ function bootstrap(): void {
       env: env.NODE_ENV,
       corsOrigins: env.corsOriginsList,
       databaseConfigured: Boolean(env.DATABASE_URL),
+      simulatorEnabled: Boolean(simulator),
+      demoMatchId: env.DEMO_MATCH_ID,
+      ballIntervalMs: env.BALL_INTERVAL_MS,
       aiConfigured: Boolean(env.GEMINI_API_KEY),
       redisConfigured: Boolean(env.REDIS_URL)
     });
+    simulator?.start();
   });
 
   let shuttingDown = false;
@@ -43,8 +70,11 @@ function bootstrap(): void {
 
     server.close(async () => {
       try {
+        if (simulator) {
+          await simulator.stop();
+        }
         await disconnectPrisma();
-        logger.info('HTTP server and database connections closed cleanly');
+        logger.info('HTTP server, simulator, and database connections closed cleanly');
         process.exit(0);
       } catch (error) {
         logger.error('Error during shutdown cleanup', {

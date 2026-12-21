@@ -19,7 +19,7 @@ export const envSchema = z.object({
   GEMINI_API_KEY: optionalNonEmpty,
   GEMINI_MODEL: optionalNonEmpty,
   REDIS_URL: optionalNonEmpty,
-  BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(3000),
+  BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(2000),
   DEMO_MATCH_ID: z.string().min(1).default('demo'),
   SIMULATOR_ENABLED: z
     .string()

@@ -3,21 +3,26 @@ import cors from 'cors';
 import helmet from 'helmet';
 import type { AppEnv } from './config/env';
 import { createLogger, type Logger } from './config/logger';
+import { InProcessMatchEventBus, type MatchEventPublisher } from './cricket/events';
 import { createAuthenticateMiddleware } from './middleware/auth.middleware';
 import { createErrorHandler } from './middleware/error.middleware';
 import { notFoundMiddleware } from './middleware/not-found.middleware';
 import { createAuthRateLimiter } from './middleware/rate-limit.middleware';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
+import { PrismaMatchRepository } from './repositories/match.repository';
 import { getPrismaClient } from './repositories/prisma';
 import { PrismaUserRepository, type UserRepository } from './repositories/user.repository';
 import { createApiRouter } from './routes';
 import { AuthService } from './services/auth.service';
+import { MatchService } from './services/match.service';
 import { TokenService } from './services/token.service';
 
 export interface AppDependencies {
   env: AppEnv;
   logger?: Logger;
   userRepository?: UserRepository;
+  matchService?: MatchService;
+  eventPublisher?: MatchEventPublisher;
   bcryptRounds?: number;
   disableRateLimit?: boolean;
 }
@@ -25,7 +30,15 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Express {
   const { env } = deps;
   const logger = deps.logger ?? createLogger(env.LOG_LEVEL);
-  const userRepository = deps.userRepository ?? new PrismaUserRepository(getPrismaClient());
+  const prisma = deps.userRepository && deps.matchService ? null : getPrismaClient();
+  const userRepository = deps.userRepository ?? new PrismaUserRepository(prisma!);
+  const eventPublisher = deps.eventPublisher ?? new InProcessMatchEventBus();
+  const matchService =
+    deps.matchService ??
+    new MatchService({
+      matchRepository: new PrismaMatchRepository(prisma!),
+      eventPublisher
+    });
   const tokenService = new TokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const authService = new AuthService(userRepository, tokenService, deps.bcryptRounds);
   const authenticate = createAuthenticateMiddleware(tokenService, userRepository);
@@ -49,7 +62,6 @@ export function createApp(deps: AppDependencies): Express {
   app.use(
     cors({
       origin: (origin, callback) => {
-        // Allow non-browser clients (curl, Supertest, server-to-server) without Origin header
         if (!origin) {
           callback(null, true);
           return;
@@ -70,7 +82,6 @@ export function createApp(deps: AppDependencies): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-  // Minimal structured request logging (no secrets, no headers, no body)
   app.use((req, res, next) => {
     const start = Date.now();
     res.on('finish', () => {
@@ -86,7 +97,10 @@ export function createApp(deps: AppDependencies): Express {
     next();
   });
 
-  app.use('/api', createApiRouter({ authService, authenticate, authRateLimiter }));
+  app.use(
+    '/api',
+    createApiRouter({ authService, matchService, authenticate, authRateLimiter })
+  );
 
   app.use(notFoundMiddleware);
   app.use(createErrorHandler(logger, env.NODE_ENV));
