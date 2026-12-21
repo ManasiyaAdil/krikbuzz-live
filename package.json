@@ -22,7 +22,8 @@
     "db:migrate": "npm -w backend run db:migrate",
     "db:deploy": "npm -w backend run db:deploy",
     "db:seed": "npm -w backend run db:seed",
-    "db:create-admin": "npm -w backend run db:create-admin"
+    "db:create-admin": "npm -w backend run db:create-admin",
+    "load:ws": "npm -w backend exec -- tsx ../tests/load/ws-load-test.ts"
   },
   "engines": {
     "node": ">=20.0.0"

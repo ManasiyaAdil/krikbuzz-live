@@ -58,10 +58,14 @@ export class MatchService {
       beforeCommitHook?: () => void | Promise<void>;
     }
   ): Promise<SimulateCommitResult> {
-    const committed = await this.deps.matchRepository.simulateOneDelivery(matchId, options);
-    for (const event of committed.events) {
-      this.deps.eventPublisher.publish(event);
-    }
+    const committed = await this.deps.matchRepository.simulateOneDelivery(matchId, {
+      ...options,
+      onCommitted: (events) => {
+        for (const event of events) {
+          this.deps.eventPublisher.publish(event);
+        }
+      }
+    });
     return committed;
   }
 }

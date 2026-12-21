@@ -1,11 +1,13 @@
 import type { ExtraType, WicketType } from '@prisma/client';
+import type { WsScoreboardSnapshot } from '../ws/protocol';
 
 /**
- * Post-commit domain events prepared for Phase 3 WebSocket broadcasting
+ * Post-commit domain events for Phase 3 WebSocket broadcasting
  * and Phase 4 prediction locking/settlement.
  */
 export interface BallCommittedEvent {
   type: 'ball_committed';
+  id: string;
   matchId: string;
   matchCycleId: string;
   cycleNumber: number;
@@ -13,6 +15,10 @@ export interface BallCommittedEvent {
   seq: number;
   overNumber: number;
   ballInOver: number;
+  batterId: string;
+  batterName: string;
+  bowlerId: string;
+  bowlerName: string;
   runsOffBat: number;
   extraRuns: number;
   totalRuns: number;
@@ -20,6 +26,7 @@ export interface BallCommittedEvent {
   isLegal: boolean;
   isWicket: boolean;
   wicketType: WicketType | null;
+  dismissedPlayerId: string | null;
   inningsRuns: number;
   inningsWickets: number;
   inningsLegalBalls: number;
@@ -29,6 +36,8 @@ export interface BallCommittedEvent {
   descriptionSource: 'deterministic';
   isAiGenerated: false;
   createdAt: string;
+  committedAt: string;
+  scoreboard?: WsScoreboardSnapshot;
 }
 
 export interface OverStartedEvent {

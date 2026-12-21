@@ -10,6 +10,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: ['../tests/backend/**/*.test.ts'],
+    fileParallelism: false,
     clearMocks: true,
     restoreMocks: true,
     coverage: {

@@ -361,6 +361,65 @@ export class PrismaMatchRepository {
     };
   }
 
+  async getMatchCursor(matchId: string): Promise<{ currentSeq: number } | null> {
+    return this.prisma.match.findUnique({
+      where: { id: matchId },
+      select: { currentSeq: true }
+    });
+  }
+
+  /**
+   * Fetches committed balls strictly in ascending seq order within (afterSeq, upToSeq]
+   * using bounded batches so WebSocket replay never truncates history and never spikes memory.
+   */
+  async getBallsRange(
+    matchId: string,
+    afterSeq: number,
+    upToSeq: number,
+    take = 200
+  ): Promise<BallDTO[]> {
+    const balls = await this.prisma.ball.findMany({
+      where: {
+        matchId,
+        seq: { gt: afterSeq, lte: upToSeq }
+      },
+      orderBy: { seq: 'asc' },
+      take,
+      include: {
+        matchCycle: { select: { cycleNumber: true } },
+        batter: { select: { name: true } },
+        bowler: { select: { name: true } }
+      }
+    });
+
+    return balls.map((b) => ({
+      id: b.id,
+      matchId: b.matchId,
+      matchCycleId: b.matchCycleId,
+      cycleNumber: b.matchCycle.cycleNumber,
+      seq: b.seq,
+      innings: b.inningsNumber,
+      over: b.overNumber,
+      ballInOver: b.ballInOver,
+      batterId: b.batterId,
+      batterName: b.batter.name,
+      bowlerId: b.bowlerId,
+      bowlerName: b.bowler.name,
+      runsOffBat: b.runsOffBat,
+      extraRuns: b.extraRuns,
+      runs: b.totalRuns,
+      extraType: b.extraType,
+      isLegal: b.isLegal,
+      isWicket: b.isWicket,
+      wicketType: b.wicketType,
+      dismissedPlayerId: b.dismissedPlayerId,
+      description: b.commentary,
+      descriptionSource: b.commentarySource === CommentarySource.ai ? 'ai' : 'deterministic',
+      isAiGenerated: b.commentarySource === CommentarySource.ai,
+      createdAt: b.createdAt.toISOString()
+    }));
+  }
+
   async getBallsSince(matchId: string, since: number): Promise<BallDTO[] | null> {
     const matchExists = await this.prisma.match.findUnique({
       where: { id: matchId },
@@ -519,6 +578,7 @@ export class PrismaMatchRepository {
       rand?: RandomSource;
       forcedOutcome?: SimulatedDeliveryOutcome;
       beforeCommitHook?: () => void | Promise<void>;
+      onCommitted?: (events: DomainMatchEvent[]) => void;
     }
   ): Promise<SimulateCommitResult> {
     const commitPayload = await this.prisma.$transaction(
@@ -786,6 +846,7 @@ export class PrismaMatchRepository {
 
         events.push({
           type: 'ball_committed',
+          id: insertedBall.id,
           matchId: match.id,
           matchCycleId: cycle.id,
           cycleNumber: cycle.cycleNumber,
@@ -793,6 +854,10 @@ export class PrismaMatchRepository {
           seq: nextSeq,
           overNumber: transition.overNumber,
           ballInOver: transition.ballInOver,
+          batterId: insertedBall.batterId,
+          batterName,
+          bowlerId: insertedBall.bowlerId,
+          bowlerName,
           runsOffBat: outcome.runsOffBat,
           extraRuns: outcome.extraRuns,
           totalRuns: outcome.totalRuns,
@@ -800,6 +865,7 @@ export class PrismaMatchRepository {
           isLegal: outcome.isLegal,
           isWicket: outcome.isWicket,
           wicketType: outcome.wicketType,
+          dismissedPlayerId: insertedBall.dismissedPlayerId,
           inningsRuns: transition.nextTotalRuns,
           inningsWickets: transition.nextWickets,
           inningsLegalBalls: transition.nextLegalBalls,
@@ -808,7 +874,8 @@ export class PrismaMatchRepository {
           description,
           descriptionSource: 'deterministic',
           isAiGenerated: false,
-          createdAt: insertedBall.createdAt.toISOString()
+          createdAt: insertedBall.createdAt.toISOString(),
+          committedAt: new Date().toISOString()
         });
 
         if (transition.completedOver) {
@@ -954,6 +1021,42 @@ export class PrismaMatchRepository {
           }
         }
 
+        const remainingLegalBalls = getRemainingLegalBalls(
+          match.oversPerInnings,
+          transition.nextLegalBalls
+        );
+        const targetForInn = innings.inningsNumber === 2 ? cycle.targetRuns : null;
+        const fastScoreboard = !transition.inningsCompleted
+          ? {
+              status: MatchStatus.live,
+              cycleNumber: cycle.cycleNumber,
+              inningsNumber: innings.inningsNumber,
+              inningsStatus: InningsStatus.in_progress,
+              battingTeamId: battingTeam.id,
+              battingTeamName: battingTeam.name,
+              battingTeamShortName: battingTeam.shortName,
+              bowlingTeamId: bowlingTeam.id,
+              bowlingTeamName: bowlingTeam.name,
+              bowlingTeamShortName: bowlingTeam.shortName,
+              runs: transition.nextTotalRuns,
+              wickets: transition.nextWickets,
+              legalBalls: transition.nextLegalBalls,
+              overs: formatOvers(transition.nextLegalBalls),
+              currentOverNumber: getCurrentOverNumber(transition.nextLegalBalls),
+              extras: transition.nextExtras,
+              wides: transition.nextWides,
+              noBalls: transition.nextNoBalls,
+              runRate: calculateRunRate(transition.nextTotalRuns, transition.nextLegalBalls),
+              targetRuns: targetForInn,
+              requiredRunRate: calculateRequiredRunRate(
+                targetForInn,
+                transition.nextTotalRuns,
+                remainingLegalBalls
+              ),
+              remainingLegalBalls
+            }
+          : undefined;
+
         const ballDTO: BallDTO = {
           id: insertedBall.id,
           matchId: insertedBall.matchId,
@@ -981,20 +1084,86 @@ export class PrismaMatchRepository {
           createdAt: insertedBall.createdAt.toISOString()
         };
 
-        return { ball: ballDTO, events };
+        return { ball: ballDTO, events, fastScoreboard, inningsCompleted: transition.inningsCompleted };
       },
       { maxWait: 25_000, timeout: 30_000 }
     );
+
+    // Emit timestamp right after COMMIT so commit-to-client latency reflects true post-commit fan-out.
+    const commitTimestamp = new Date().toISOString();
+
+    // Fast path: when innings did not complete, we already have the complete authoritative
+    // scoreboard snapshot in memory, so publish IMMEDIATELY after commit without waiting for
+    // an extra WAN SELECT round-trip before waking WebSocket clients!
+    let publishedImmediately = false;
+    let fastEvents: DomainMatchEvent[] | null = null;
+    if (commitPayload.fastScoreboard) {
+      fastEvents = commitPayload.events.map((evt) => {
+        if (evt.type !== 'ball_committed') return evt;
+        return {
+          ...evt,
+          committedAt: commitTimestamp,
+          scoreboard: { ...commitPayload.fastScoreboard!, lastCompletedResult: null }
+        };
+      });
+      if (options?.onCommitted) {
+        options.onCommitted(fastEvents);
+        publishedImmediately = true;
+      }
+    }
 
     const summary = await this.getMatchSummaryById(matchId);
     if (!summary) {
       throw Errors.notFound(`Match "${matchId}" not found after simulation`);
     }
 
+    const enrichedEvents =
+      publishedImmediately && fastEvents
+        ? fastEvents
+        : commitPayload.events.map((evt) => {
+            if (evt.type !== 'ball_committed') return evt;
+            const inn = summary.currentInnings;
+            return {
+              ...evt,
+              committedAt: commitTimestamp,
+              scoreboard: inn
+                ? {
+                    status: summary.status,
+                    cycleNumber: summary.currentCycle?.cycleNumber ?? evt.cycleNumber,
+                    inningsNumber: inn.inningsNumber,
+                    inningsStatus: inn.status,
+                    battingTeamId: inn.battingTeamId,
+                    battingTeamName: inn.battingTeamName,
+                    battingTeamShortName: inn.battingTeamShortName,
+                    bowlingTeamId: inn.bowlingTeamId,
+                    bowlingTeamName: inn.bowlingTeamName,
+                    bowlingTeamShortName: inn.bowlingTeamShortName,
+                    runs: inn.runs,
+                    wickets: inn.wickets,
+                    legalBalls: inn.legalBalls,
+                    overs: inn.overs,
+                    currentOverNumber: inn.currentOverNumber,
+                    extras: inn.extras,
+                    wides: inn.wides,
+                    noBalls: inn.noBalls,
+                    runRate: inn.runRate,
+                    targetRuns: inn.targetRuns,
+                    requiredRunRate: inn.requiredRunRate,
+                    remainingLegalBalls: inn.remainingLegalBalls,
+                    lastCompletedResult: summary.lastCompletedResult
+                  }
+                : undefined
+            };
+          });
+
+    if (!publishedImmediately && options?.onCommitted) {
+      options.onCommitted(enrichedEvents);
+    }
+
     return {
       ball: commitPayload.ball,
       match: summary,
-      events: commitPayload.events
+      events: enrichedEvents
     };
   }
 }
