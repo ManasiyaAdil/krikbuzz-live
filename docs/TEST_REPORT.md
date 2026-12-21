@@ -111,3 +111,36 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 - **Multi-tab:** Two tabs matched identically at Cycle #4, Seq `#199`, `CTN 21/1 (2.1 ov)`.
 - **Offline → Online:** Offline showed `PAUSED (OFFLINE)` / `OFFLINE` banner preserving `#211`; returning online restored `WS LIVE` and caught up seamlessly to `#226` (`DVT 13/1`, Target `49`).
 - **Mobile (`390×844`):** Live at `#234` (`DVT 24/2`, `2.2 ov`), zero page-level overflow, inner table scroll intact.
+
+## Phase 4 Verification Results (2026-12-21)
+
+### Phase 3 Gap Investigation
+- **Why Phase 3 Run 3 reported `wsFanoutLatencyMs max 530ms` while Runs 1–2 reported `11ms`/`12ms`:** Single OS/GC scheduling spike on one event in Run 3 (`p99` stayed `8ms`, `0/1460` over `1000ms`). Phase 4's re-run confirmed `wsFanoutLatencyMs max 15ms` (`p99: 14ms`).
+- **Separate baseline script note:** Ad-hoc inline `._baseline_p3.ts` failed module path resolution once and was cleaned up; Phase 4's full 50-client test (`npm run load:ws`) ran cleanly and is reported below.
+- **Reconciliation interval refined:** Default `WS_RECONCILE_INTERVAL_MS` tuned from `10000ms` to `4000ms`, skipping DB cursor checks whenever a live event arrived within the last `3000ms` (faster recovery with zero extra queries during healthy live play).
+
+### Automated Tests & Builds
+- **Additive migration:** `20261221010000_prediction_void_and_actual_bucket` applied cleanly to both `public` and `krikbuzz_test` schemas.
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, isolated `krikbuzz_test` schema):** **12/12 files passed (48/48 tests)** — incl. `predictions-rules.test.ts` (4), `predictions-api.test.ts` (1 comprehensive), `predictions.integration.test.ts` (1 comprehensive: concurrent duplicate, race vs wide first delivery, extras-inclusive scoring, idempotent settlement, crash recovery, voiding, zero private fields).
+- **Frontend tests:** **1/1 file passed (5/5 tests)** (incl. `leaderboard_updated` live WS push without stale REST overwrite & login CTA).
+- **Production builds:** Backend `tsc` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-RxyYsL7U.js` 251.09 kB / 73.18 kB gzip).
+
+### Phase 4 50-Client Performance Regression Test (`npm run load:ws -- --clients=50 --duration=65 --interval=2000`)
+- `connectedClients: 50` (`40` steady, `10` reconnected mid-run)
+- `expectedDeliveries: 30` (`seq 255..284`), `steadyExpectedFanout: 1200`, `steadyReceived: 1200`
+- `steadyMissing: 0`, `reconnectMissing: 0`, `reconnectOrderedPass: 10/10`
+- `totalDuplicates: 0`, `totalOutOfOrder: 0`, `totalErrors: 0`, `totalUnexpectedDisconnects: 0`
+- **`commitToClientLatencyMs`:** `min 3ms / avg 7ms / p50 7ms / p95 11ms / p99 14ms / max 15ms / over1000ms: 0`
+- **`wsFanoutLatencyMs`:** `min 3ms / avg 6.9ms / p50 7ms / p95 11ms / p99 14ms / max 15ms / over1000ms: 0`
+- **`simulatorIntervalsMs`:** `min 1678ms / avg 2002ms / max 2523ms / over3000ms: 0`
+
+### Live Multi-Fan HTTP + Native WS E2E Verification (`krikbuzz_test` schema)
+- Cycle #9, Inn 1, Over 2: `QA Fan One` predicted `6-10` (`201`), `QA Fan Two` predicted `0-5` (`201`).
+- Duplicate rejected `409 DUPLICATE_PREDICTION`: `true`.
+- Late prediction after over started rejected `409 PREDICTION_LOCKED`: `true`.
+- Over 2 actual runs: **`8` (`actualBucket: "6-10"`)** → `QA Fan One` settled **`+10 pts` (exact, Rank #1)**, `QA Fan Two` settled **`+3 pts` (adjacent, Rank #2)**.
+- Live WS `prediction_window`: `true`; live WS `leaderboard_updated`: `true`; `leaderboardCurrentCount: 2`; `noEmailExposed: true`.
+
+### Browser Verification Status (Honest Blocker)
+- Chrome DevTools MCP timed out (`list_pages: context deadline exceeded` waiting for remote debugging approval). No Phase 4 visual browser QA screenshots were captured — live E2E verification was completed via HTTP + native `ws` above and unit/component tests.

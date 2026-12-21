@@ -154,6 +154,42 @@ function mockHomeMatchResponses() {
         })
       });
     }
+    if (url.includes('/api/matches/demo/predictions/window')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          window: {
+            matchId: 'demo',
+            matchCycleId: 'c1',
+            cycleNumber: 1,
+            currentInnings: 1,
+            currentOver: 1,
+            currentOverLocked: true,
+            oversPerInnings: 5,
+            eligibleInnings: 1,
+            eligibleOver: 2,
+            isOpen: true,
+            lockReason: null
+          }
+        })
+      });
+    }
+    if (url.includes('/api/matches/demo/leaderboard')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          scope: 'all',
+          cycleNumber: null,
+          leaderboard: [
+            { rank: 1, userId: 'u1', name: 'Top Fan', totalPoints: 23, correctCount: 2, settledCount: 3 }
+          ]
+        })
+      });
+    }
     if (url.endsWith('/api/matches')) {
       return Promise.resolve({
         ok: true,
@@ -335,6 +371,22 @@ describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
     expect(screen.queryByText(/Duplicate ball/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/#2/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/SIX!/).length).toBeGreaterThanOrEqual(1);
+
+    // Non-ball WS events update leaderboard & prediction window WITHOUT corrupting ball seq!
+    act(() => {
+      ws.emitMessage({
+        type: 'leaderboard_updated',
+        matchId: 'demo',
+        leaderboard: [
+          { rank: 1, userId: 'u99', name: 'Live Champ', totalPoints: 33, correctCount: 3, settledCount: 4 }
+        ],
+        updatedAt: new Date().toISOString()
+      });
+    });
+    expect(await screen.findByText('Live Champ')).toBeInTheDocument();
+    expect(screen.getByText('33')).toBeInTheDocument();
+    // Unauthenticated prediction card prompts login cleanly
+    expect(screen.getByText(/Log in to Predict/i)).toBeInTheDocument();
   });
 
   it('shows inline error state when initial match fetch fails', async () => {

@@ -12,7 +12,13 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - Native `ws` hub at `/ws?matchId=demo&since=0` with race-safe replay-to-live state machine, single serialization, fast-path post-commit publish, heartbeat, backpressure (`1013`), Origin check, connection limits, and Redis-ready `WsBroadcastTransport`
   - React `useMatchWebSocket` hook replacing HTTP polling with live push, dedup, gap recovery, jittered reconnect, offline/online recovery, StrictMode safety, and subtle `4`/`6`/`W` flashes
   - 42/42 backend tests (incl. 6 native `ws` integration tests) + 5/5 frontend tests + reproducible 50-client load test (`1200/1200`, `0` missing/dupe/out-of-order, `avg 26.4ms` / `max 571ms` commit-to-client, `avg 6.9ms` fan-out, `0` over 1000ms) + multi-tab & offline/online browser QA
-- [ ] **Phase 4: Predictions & leaderboard**
+- [x] **Phase 4: Predictions & leaderboard**
+  - Additive Prisma migration (`voided` enum value + `actual_bucket` column) applied to `public` & `krikbuzz_test`
+  - Atomic `SELECT ... FOR UPDATE` prediction placement & over-start lock, pure `10/3/0` scoring, idempotent settlement, voided unplayed overs, startup crash recovery
+  - `POST /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard` (cumulative & `?cycle=current`), `/predictions/window`, `/predictions/me`, non-ball WS events (`prediction_window`, `leaderboard_updated`)
+  - Responsive Prediction Card, Personal History & Live Leaderboard UI (stale-REST overwrite prevented)
+  - 48/48 backend tests + 5/5 frontend tests + 50-client Phase 4 perf test (`max 15ms` commit-to-client & fan-out, `0` over 1000ms!) + live multi-fan HTTP+WS E2E check
+  - *Honest note:* Visual browser QA was blocked by Chrome DevTools MCP approval timeout (`context deadline exceeded`).
 - [ ] **Phase 5: Fan chat, moderation & rate limiting**
 - [ ] **Phase 6: AI commentary, grounded Q&A & innings summary**
 - [ ] **Phase 7: Complete UI/UX & accessibility polish**

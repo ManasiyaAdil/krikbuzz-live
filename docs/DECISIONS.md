@@ -47,3 +47,15 @@
 ## ADR-012: Single-Instance Transport Abstraction (Redis Deferred to Phase 8)
 - **Decision:** Abstract WebSocket fan-out behind `WsBroadcastTransport` (`InProcessWsBroadcastTransport` in Phase 3) and explicitly document single-instance simulator leadership limits.
 - **Why:** Keeps Phase 3 focused and clean while allowing Redis pub/sub to drop in cleanly during Phase 8 without rewriting replay or connection state logic.
+
+## ADR-013: Shared Match Row Lock for Predictions & Over Starts
+- **Decision:** Both `simulateOneDelivery()` and `placePredictionAtomic()` acquire `SELECT id FROM matches WHERE id = $1 FOR UPDATE` inside Prisma transactions before reading/writing cycle state.
+- **Why:** Eliminates the classic check-then-act race where a prediction sneaks in after an over starts, while guaranteeing identical lock ordering (zero deadlocks).
+
+## ADR-014: Settlement Policy for Incomplete vs Unplayed Overs
+- **Decision:** Started overs that end early due to all-out or chase completion are settled using actual total runs scored (including extras). Overs that never start in a completed innings are marked `status: "voided"` with `0` points so they remain distinguishable from incorrect guesses.
+- **Why:** Fair, deterministic, and preserves complete auditability.
+
+## ADR-015: Cumulative Default Leaderboard with Optional Cycle Filter
+- **Decision:** `GET /api/matches/:id/leaderboard` defaults to cumulative totals across all cycles (`?cycle=all`) and supports optional `?cycle=current`. Tie-break: `totalPoints DESC`, `correctCount DESC`, `userId ASC`.
+- **Why:** Rewards ongoing fan engagement across the continuously looping demo match while keeping ranking 100% deterministic.

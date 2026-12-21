@@ -1,36 +1,31 @@
-# Architecture — Krikbuzz Live (Through Phase 3)
+# Architecture — Krikbuzz Live (Through Phase 4)
 
 ```mermaid
 flowchart LR
-  Clients["50+ Native WS Clients / React SPA"] <-->|WS /ws?matchId=demo&since=N| WSHub["MatchWebSocketHub (ws)"]
-  Clients -->|Initial REST + Recovery| API["Express API (TypeScript)"]
-  Scheduler["MatchSimulatorScheduler (2000ms)"] --> MatchService["MatchService"]
-  API --> MatchService
-  MatchService --> MatchRepo["PrismaMatchRepository (FOR UPDATE)"]
+  Clients["Web Clients & 50+ WS Clients"] <-->|WS /ws + non-ball events| WSHub["MatchWebSocketHub (ws)"]
+  Clients -->|REST + Bearer JWT| API["Express API (TypeScript)"]
+  API --> MatchSvc["MatchService"]
+  API --> PredSvc["PredictionService"]
+  Scheduler["MatchSimulatorScheduler (2000ms)"] --> MatchSvc
+  MatchSvc -->|SELECT FOR UPDATE on matches| MatchRepo["PrismaMatchRepository"]
+  PredSvc -->|SELECT FOR UPDATE on matches| PredRepo["PrismaPredictionRepository"]
   MatchRepo -->|Fast-path post-commit| EventBus["InProcessMatchEventBus"]
-  EventBus --> Transport["WsBroadcastTransport (Redis-ready)"]
-  Transport --> WSHub
+  EventBus -->|Sync fast-path| WSHub
+  EventBus -->|Async setImmediate| PredSvc
+  PredSvc -->|prediction_window & leaderboard_updated| WSHub
   MatchRepo --> PG[("Neon PostgreSQL 18.7")]
-  WSHub -.->|Replay & 10s Room Reconcile| PG
+  PredRepo --> PG
 ```
 
-## Race-Safe Replay-to-Live Protocol (`backend/src/ws/hub.ts`)
-1. **Register FIRST in `replaying` state** before reading the database high-water mark so no live delivery can slip between snapshot and subscription.
-2. **Capture high-water mark** (`matches.current_seq`) from PostgreSQL.
-3. **Bounded batch replay** fetches `(since, highWaterMark]` in ascending `seq` order (`replayBatchSize = 200`, looping until complete — never truncating history).
-4. **Buffer & deduplicate** any live events arriving during replay in `pendingBuffer: Map<number, WsBallMessage>` keyed by `seq`.
-5. **Drain in ascending order:** discard `seq <= lastSentSeq`; if a gap appears (`nextBufferedSeq > lastSentSeq + 1`), reconcile missing balls from PostgreSQL before sending the buffered frame.
-6. **Atomic transition to `live` mode** inside a synchronous Node.js tick after buffer drain completes; emits `replay_complete`.
-7. **Live mode safety:** drops `seq <= lastSentSeq`; sends `seq === lastSentSeq + 1` using a single serialized JSON string across the whole room; on gap (`seq > lastSentSeq + 1`), flips back to `replaying` and catches up from PostgreSQL.
-8. **Room-level periodic reconciliation:** single lightweight cursor query per active room every `10s` recovers completely dropped in-process notifications without querying PostgreSQL per client.
-
-## Heartbeat, Backpressure & Security
-- Ping/pong heartbeat every `WS_HEARTBEAT_MS` (`15s` default); unresponsive clients terminated and removed from room.
-- Slow clients exceeding `WS_MAX_BUFFERED_BYTES` (`1 MB` default) are closed cleanly with code `1013` so they reconnect and replay from their last processed `seq`.
-- Public channel is strictly read-only (`READ_ONLY_CHANNEL` error on client messages); max payload `4096` bytes; browser `Origin` allowlist enforced while non-browser test clients without `Origin` are allowed.
-- Global (`WS_MAX_CONNECTIONS=500`) and per-IP (`WS_MAX_CONNECTIONS_PER_IP=100`) limits protect against connection exhaustion.
-
-## Current Single-Instance Limitations & Scaling to 100,000 Fans
-- **Current limitation:** `InProcessMatchEventBus` and `InProcessWsBroadcastTransport` work inside a single Node.js instance. The PostgreSQL `FOR UPDATE` lock protects sequence allocation and scoring atomicity, **but does not elect a single automatic simulator leader across multiple servers**.
-- **What breaks first at 100,000 fans:** Single-process memory/file descriptors/event-loop fan-out (`100k` open sockets & serializing/sending frames from one Node process), plus simultaneous simulator timers across replicas if scaled horizontally without separating the worker.
-- **Planned Phase 8 scaling architecture:** Dedicated single-leader simulator worker → PostgreSQL (durable source of truth) → Redis Pub/Sub → stateless horizontal fleet of WebSocket gateways behind a L7 load balancer (HTTPS/WSS) + replay read-replicas/caching for burst reconnects.
+## Phase 4 Predictions & Atomic Locking
+- **Shared lock order (zero deadlocks):** Both `PrismaMatchRepository.simulateOneDelivery()` and `PrismaPredictionRepository.placePredictionAtomic()` acquire `SELECT id FROM matches WHERE id = $1 FOR UPDATE` first inside `prisma.$transaction`.
+- **Over-start lock:** On the first delivery of an over (legal ball, wide, or no-ball), the simulator atomically flips all `pending` predictions for `(matchCycleId, inningsNumber, overNumber)` to `status = 'locked'`. Any late `POST /predictions` request sees the ball row and returns HTTP `409 PREDICTION_LOCKED`.
+- **Uniqueness & cycle isolation:** Database constraint `@@unique([userId, matchCycleId, inningsNumber, overNumber])` guarantees one prediction per fan per over per cycle. Demo match loops create a new `MatchCycle` row so historical predictions are preserved forever.
+- **Durable idempotent settlement & crash recovery:**
+  - `settleOverPredictions()` updates each row conditionally with `WHERE status IN ('pending', 'locked')`, preventing double-awarded points even under repeated events.
+  - Started overs that end early (all-out or chase achieved) are settled using actual runs scored (including extras).
+  - Unplayed overs in completed innings are marked `status = 'voided'`, `points = 0` (distinguishable from wrong guesses).
+  - On backend startup, `recoverPendingSettlements()` reconciles any stranded pending/locked rows belonging to completed overs or innings.
+- **Non-blocking realtime path:** Settlement and leaderboard queries run inside `setImmediate()` listeners, keeping ball commit-to-client latency unaffected (`max 15ms` in Phase 4 50-client test).
+- **Safe WS events:** `prediction_window` and `leaderboard_updated` carry **no `seq` field** so ball replay cursors and deduplication remain untouched. No private user predictions or emails are broadcast publicly.
+- **Reconciliation improvement:** `WS_RECONCILE_INTERVAL_MS` tuned to `4000ms`, skipping DB cursor checks whenever a live `ball_committed` event arrived within the last `3000ms` (faster dropped-event recovery with zero extra queries during healthy live flow).
