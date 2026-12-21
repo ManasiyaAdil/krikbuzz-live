@@ -21,3 +21,8 @@ Honest record of where AI assisted development, how code was reviewed/verified, 
 - **How generated code was verified:** `tsc --noEmit` (backend + frontend), 34/34 backend tests (including live isolated `krikbuzz_test` Neon DB concurrency/rollback/restart/full-cycle tests), 5/5 frontend tests, production builds, 65s live soak + 32s optimized soak, backend restart continuity test, and live desktop/mobile browser verification (including fixing a discovered mobile table overflow).
 - **Where deterministic logic was preferred over AI:**
   - 100% of cricket scoring, overs formatting, CRR/RRR/SR/Econ math, strike rotation, dismissal validation, sequence allocation, and ball-by-ball descriptions (`descriptionSource: "deterministic"`, `isAiGenerated: false`). No LLM calls exist in Phase 2.
+
+## Phase 3
+- **Where AI assisted:** Native `ws` protocol (`protocol.ts`), transport abstraction (`publisher.ts`), race-safe `MatchWebSocketHub` (`hub.ts`), fast-path post-commit publish hook, React `useMatchWebSocket` hook + live flash UX, native `ws` integration tests, 50-client load test (`tests/load/ws-load-test.ts`), and docs.
+- **How generated code was verified:** `tsc --noEmit`, 42/42 backend tests (incl. 6 native `ws` integration tests), 5/5 frontend tests, production builds, 3 iterative 50-client 60s load tests (catching & fixing WAN commit-to-publish delay), live multi-tab & offline/online browser QA, and a full `public` DB integrity audit (`253/253` balls, `0` gaps, `0` dupes, 5 cycles).
+- **Where deterministic logic was preferred over AI:** All replay ordering, buffering, gap reconciliation, heartbeat, backpressure, sequence deduplication, and Origin validation. No Gemini/LLM calls exist in Phase 3.

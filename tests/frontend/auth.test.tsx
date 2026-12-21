@@ -1,9 +1,41 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../../frontend/src/App';
 import { AuthProvider } from '../../frontend/src/context/AuthContext';
+
+class MockWebSocket {
+  static OPEN = 1;
+  static CLOSED = 3;
+  static instances: MockWebSocket[] = [];
+
+  public readyState = 0;
+  public url: string;
+  public onopen: (() => void) | null = null;
+  public onmessage: ((event: { data: string }) => void) | null = null;
+  public onerror: (() => void) | null = null;
+  public onclose: (() => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    MockWebSocket.instances.push(this);
+  }
+
+  emitOpen() {
+    this.readyState = MockWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  emitMessage(payload: unknown) {
+    this.onmessage?.({ data: JSON.stringify(payload) });
+  }
+
+  close() {
+    this.readyState = MockWebSocket.CLOSED;
+    this.onclose?.();
+  }
+}
 
 function renderAt(initialPath: string) {
   return render(
@@ -31,7 +63,7 @@ function mockHomeMatchResponses() {
           isSimulated: true,
           formatLabel: 'Simulated 5-Over Showcase',
           status: 'live',
-          currentSeq: 2,
+          currentSeq: 1,
           cycleNumber: 1,
           targetRuns: null,
           resultText: null,
@@ -41,24 +73,24 @@ function mockHomeMatchResponses() {
               status: 'in_progress',
               battingTeam: { id: 'tA', name: 'Deccan Volt', shortName: 'DVT', primaryColor: '#B9F227' },
               bowlingTeam: { id: 'tB', name: 'Coastal Titans', shortName: 'CTN', primaryColor: '#38BDF8' },
-              runs: 10,
+              runs: 4,
               wickets: 0,
-              legalBalls: 2,
-              overs: '0.2',
+              legalBalls: 1,
+              overs: '0.1',
               extras: 0,
               wides: 0,
               noBalls: 0,
-              runRate: 30,
+              runRate: 24,
               batting: [
                 {
                   playerId: 'p1',
                   name: 'Aarav Kulkarni',
                   battingOrder: 1,
-                  runs: 10,
-                  ballsFaced: 2,
+                  runs: 4,
+                  ballsFaced: 1,
                   fours: 1,
-                  sixes: 1,
-                  strikeRate: 500,
+                  sixes: 0,
+                  strikeRate: 400,
                   isOut: false,
                   dismissalText: null,
                   isOnStrike: true,
@@ -69,13 +101,13 @@ function mockHomeMatchResponses() {
                 {
                   playerId: 'b1',
                   name: 'Sahil Gokhale',
-                  legalBalls: 2,
-                  overs: '0.2',
-                  runsConceded: 10,
+                  legalBalls: 1,
+                  overs: '0.1',
+                  runsConceded: 4,
                   wickets: 0,
                   wides: 0,
                   noBalls: 0,
-                  economyRate: 30,
+                  economyRate: 24,
                   isCurrentBowler: true
                 }
               ],
@@ -136,7 +168,7 @@ function mockHomeMatchResponses() {
               isSimulated: true,
               status: 'live',
               oversPerInnings: 5,
-              currentSeq: 2,
+              currentSeq: 1,
               teamA: { id: 'tA', name: 'Deccan Volt', shortName: 'DVT', primaryColor: '#B9F227' },
               teamB: { id: 'tB', name: 'Coastal Titans', shortName: 'CTN', primaryColor: '#38BDF8' },
               currentCycle: { id: 'c1', cycleNumber: 1, status: 'live', targetRuns: null, resultText: null, winnerTeamId: null },
@@ -150,18 +182,18 @@ function mockHomeMatchResponses() {
                 bowlingTeamId: 'tB',
                 bowlingTeamName: 'Coastal Titans',
                 bowlingTeamShortName: 'CTN',
-                runs: 10,
+                runs: 4,
                 wickets: 0,
-                legalBalls: 2,
-                overs: '0.2',
+                legalBalls: 1,
+                overs: '0.1',
                 currentOverNumber: 1,
                 extras: 0,
                 wides: 0,
                 noBalls: 0,
-                runRate: 30,
+                runRate: 24,
                 targetRuns: null,
                 requiredRunRate: null,
-                remainingLegalBalls: 28
+                remainingLegalBalls: 29
               },
               lastCompletedResult: null,
               updatedAt: new Date().toISOString()
@@ -179,39 +211,138 @@ function mockHomeMatchResponses() {
   });
 }
 
-describe('Krikbuzz Live Frontend (Phase 2)', () => {
+describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
   afterEach(() => {
+    MockWebSocket.instances = [];
     vi.restoreAllMocks();
     window.localStorage.clear();
   });
 
-  it('renders live scoreboard, scorecard table, deterministic ball feed, and HTTP polling label', async () => {
+  it('connects native WebSocket at /ws?matchId=demo&since=1, removes HTTP polling label, updates live, and deduplicates', async () => {
     vi.stubGlobal('fetch', mockHomeMatchResponses());
+    vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
+
     renderAt('/');
 
     expect(
       await screen.findByRole('heading', { name: /Deccan Volt vs Coastal Titans/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/HTTP Polling/i)).toBeInTheDocument();
-    expect(screen.getByText(/Simulated Match/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/10\/0/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Aarav Kulkarni/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Sahil Gokhale/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Deterministic description/i)).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP Polling/i)).not.toBeInTheDocument();
+
     await waitFor(() => {
-      expect(screen.getByText(/API Online/i)).toBeInTheDocument();
+      expect(MockWebSocket.instances.length).toBeGreaterThanOrEqual(1);
     });
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!;
+    expect(ws.url).toContain('/ws?matchId=demo&since=1');
+
+    act(() => {
+      ws.emitOpen();
+      ws.emitMessage({ type: 'replay_complete', matchId: 'demo', lastSeq: 1, replayedCount: 0 });
+    });
+
+    expect(screen.getByText(/WS Live/i)).toBeInTheDocument();
+
+    // Push duplicate seq 1 (must be ignored) and fresh live seq 2 (six!)
+    act(() => {
+      ws.emitMessage({
+        type: 'ball',
+        seq: 1,
+        id: 'b1',
+        matchId: 'demo',
+        matchCycleId: 'c1',
+        cycleNumber: 1,
+        innings: 1,
+        over: 1,
+        ballInOver: 1,
+        batterId: 'p1',
+        batterName: 'Aarav Kulkarni',
+        bowlerId: 'b1',
+        bowlerName: 'Sahil Gokhale',
+        runsOffBat: 4,
+        extraRuns: 0,
+        runs: 4,
+        extraType: 'none',
+        isLegal: true,
+        isWicket: false,
+        wicketType: null,
+        dismissedPlayerId: null,
+        description: 'Duplicate ball',
+        descriptionSource: 'deterministic',
+        isAiGenerated: false,
+        isReplay: false,
+        createdAt: new Date().toISOString(),
+        committedAt: new Date().toISOString(),
+        broadcastAt: new Date().toISOString()
+      });
+      ws.emitMessage({
+        type: 'ball',
+        seq: 2,
+        id: 'b2',
+        matchId: 'demo',
+        matchCycleId: 'c1',
+        cycleNumber: 1,
+        innings: 1,
+        over: 1,
+        ballInOver: 2,
+        batterId: 'p1',
+        batterName: 'Aarav Kulkarni',
+        bowlerId: 'b1',
+        bowlerName: 'Sahil Gokhale',
+        runsOffBat: 6,
+        extraRuns: 0,
+        runs: 6,
+        extraType: 'none',
+        isLegal: true,
+        isWicket: false,
+        wicketType: null,
+        dismissedPlayerId: null,
+        description: '0.2 Sahil Gokhale to Aarav Kulkarni: SIX! Cleared the boundary.',
+        descriptionSource: 'deterministic',
+        isAiGenerated: false,
+        isReplay: false,
+        createdAt: new Date().toISOString(),
+        committedAt: new Date().toISOString(),
+        broadcastAt: new Date().toISOString(),
+        scoreboard: {
+          status: 'live',
+          cycleNumber: 1,
+          inningsNumber: 1,
+          inningsStatus: 'in_progress',
+          battingTeamId: 'tA',
+          battingTeamName: 'Deccan Volt',
+          battingTeamShortName: 'DVT',
+          bowlingTeamId: 'tB',
+          bowlingTeamName: 'Coastal Titans',
+          bowlingTeamShortName: 'CTN',
+          runs: 10,
+          wickets: 0,
+          legalBalls: 2,
+          overs: '0.2',
+          currentOverNumber: 1,
+          extras: 0,
+          wides: 0,
+          noBalls: 0,
+          runRate: 30,
+          targetRuns: null,
+          requiredRunRate: null,
+          remainingLegalBalls: 28,
+          lastCompletedResult: null
+        }
+      });
+    });
+
+    expect(await screen.findByText(/CLEARED THE BOUNDARY/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Duplicate ball/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/#2/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/SIX!/).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('shows inline API error state when backend match fetch fails', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockRejectedValue(new Error('Network down'))
-    );
+  it('shows inline error state when initial match fetch fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
+    vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
     renderAt('/');
 
-    expect(await screen.findByText(/Live sync error/i)).toBeInTheDocument();
-    expect(screen.getByText(/API Offline/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Realtime connection error/i)).toBeInTheDocument();
   });
 
   it('shows inline validation errors on empty signup submission', async () => {

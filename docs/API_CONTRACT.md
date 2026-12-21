@@ -1,91 +1,79 @@
-# API & WebSocket Contract — Krikbuzz Live
+# API & WebSocket Contract — Krikbuzz Live (Through Phase 3)
 
-## Implemented Endpoints (Phases 1–2)
-
-### Health & Auth (Phase 1 — unchanged)
+## REST Endpoints (Unchanged from Phases 1–2)
 - `GET /api/health` → `200 {"status":"ok"}`
 - `POST /api/auth/signup` → `201 {"token","user":{"id","email","name","role":"fan"}}`
 - `POST /api/auth/login` → `200 {"token","user":{...}}`
 - `GET /api/auth/me` (Bearer JWT) → `200 {"user":{...}}`
 - `GET /api/admin/status` (Bearer JWT + `admin`) → `200` / `401` / `403`
+- `GET /api/matches` → `200 {"matches":[...]}` (includes `"demo"`)
+- `GET /api/matches/:id/balls?since=0` → `200 {"balls":[...]}` (ascending `seq`, never truncated, `400` invalid `since`, `404` unknown match)
+- `GET /api/matches/:id/scorecard` → `200` batting, bowling, extras, fall of wickets
+- `POST /api/matches/:id/simulate` (Bearer JWT + `admin`) → `201 {"ball":{...},"match":{...}}`
 
-### Matches (Phase 2)
-- `GET /api/matches`
-- Auth: Public
-- Response `200 OK`:
+## Native WebSocket Endpoint (Phase 3)
+**Endpoint:** `/ws?matchId=demo&since=0` (native `ws` library; **not** Socket.IO)
+
+### Upgrade Parameters & Validation
+- `matchId` (required): `^[a-zA-Z0-9_-]{1,64}$`; unknown matches rejected with HTTP `404`.
+- `since` (optional): non-negative safe integer.
+  - **When omitted:** defaults to `0` (replays all committed deliveries from `seq 1`).
+  - **When `since > latestSeq`:** valid; sends empty replay (`replayedCount: 0`) and waits in live mode for `seq > since`.
+  - **When invalid (`-1`, `abc`, `1.5`, unsafe integer):** rejected with HTTP `400`.
+- Wrong path: rejected with HTTP `404`.
+- Unauthorized browser `Origin`: rejected with HTTP `403` (missing `Origin` permitted for CLI/test clients).
+- Public subscriptions require **no authentication** and expose **no private user data**.
+
+### Canonical Ball Event (`type: "ball"`)
+Same schema for both historical replay (`isReplay: true`) and live fan-out (`isReplay: false`). Mandated top-level fields: **`type: "ball"`** and increasing integer **`seq`**.
 ```json
 {
-  "matches": [
-    {
-      "id": "demo",
-      "title": "Deccan Volt vs Coastal Titans",
-      "formatLabel": "Simulated 5-Over Showcase",
-      "isSimulated": true,
-      "status": "live",
-      "oversPerInnings": 5,
-      "currentSeq": 143,
-      "teamA": { "id": "...", "name": "Deccan Volt", "shortName": "DVT", "primaryColor": "#B9F227" },
-      "teamB": { "id": "...", "name": "Coastal Titans", "shortName": "CTN", "primaryColor": "#38BDF8" },
-      "currentCycle": { "id": "...", "cycleNumber": 3, "status": "live", "targetRuns": null, "resultText": null, "winnerTeamId": null },
-      "currentInnings": {
-        "id": "...", "inningsNumber": 1, "status": "in_progress",
-        "battingTeamId": "...", "battingTeamName": "Deccan Volt", "battingTeamShortName": "DVT",
-        "bowlingTeamId": "...", "bowlingTeamName": "Coastal Titans", "bowlingTeamShortName": "CTN",
-        "runs": 44, "wickets": 0, "legalBalls": 21, "overs": "3.3", "currentOverNumber": 4,
-        "extras": 0, "wides": 0, "noBalls": 0, "runRate": 12.57,
-        "targetRuns": null, "requiredRunRate": null, "remainingLegalBalls": 9
-      },
-      "lastCompletedResult": { "cycleNumber": 2, "resultText": "Deccan Volt won by 10 wickets", "winnerTeamId": "..." },
-      "updatedAt": "2026-12-21T09:23:08.000Z"
-    }
-  ]
+  "type": "ball",
+  "seq": 199,
+  "id": "uuid",
+  "matchId": "demo",
+  "matchCycleId": "uuid",
+  "cycleNumber": 4,
+  "innings": 1,
+  "over": 3,
+  "ballInOver": 1,
+  "batterId": "uuid",
+  "batterName": "Karan Malhotra",
+  "bowlerId": "uuid",
+  "bowlerName": "Harshil Patel",
+  "runsOffBat": 2,
+  "extraRuns": 0,
+  "runs": 2,
+  "extraType": "none",
+  "isLegal": true,
+  "isWicket": false,
+  "wicketType": null,
+  "dismissedPlayerId": null,
+  "description": "2.1 Harshil Patel to Karan Malhotra: 2 runs completed.",
+  "descriptionSource": "deterministic",
+  "isAiGenerated": false,
+  "isReplay": false,
+  "createdAt": "2026-12-21T09:40:07.000Z",
+  "committedAt": "2026-12-21T09:40:07.010Z",
+  "broadcastAt": "2026-12-21T09:40:07.012Z",
+  "scoreboard": {
+    "status": "live", "cycleNumber": 4, "inningsNumber": 1, "inningsStatus": "in_progress",
+    "battingTeamId": "...", "battingTeamName": "Coastal Titans", "battingTeamShortName": "CTN",
+    "bowlingTeamId": "...", "bowlingTeamName": "Deccan Volt", "bowlingTeamShortName": "DVT",
+    "runs": 21, "wickets": 1, "legalBalls": 13, "overs": "2.1", "currentOverNumber": 3,
+    "extras": 1, "wides": 1, "noBalls": 0, "runRate": 9.69,
+    "targetRuns": null, "requiredRunRate": null, "remainingLegalBalls": 17,
+    "lastCompletedResult": null
+  }
 }
 ```
+*(Note: `scoreboard` is embedded on live deliveries for zero per-client DB queries; replay frames omit `scoreboard` to keep large catch-up batches compact.)*
 
-### Ball History & Replay (Phase 2)
-- `GET /api/matches/:id/balls?since=0`
-- Auth: Public
-- Validation: `since` must be a non-negative safe integer (default `0`). Invalid values return HTTP `400`; unknown match IDs return HTTP `404`.
-- Required response format `200 OK` (always ascending `seq`, never silently truncated):
-```json
-{
-  "balls": [
-    {
-      "id": "...", "matchId": "demo", "matchCycleId": "...", "cycleNumber": 1,
-      "seq": 1, "innings": 1, "over": 1, "ballInOver": 1,
-      "batterId": "...", "batterName": "Aarav Kulkarni",
-      "bowlerId": "...", "bowlerName": "Sahil Gokhale",
-      "runsOffBat": 4, "extraRuns": 0, "runs": 4,
-      "extraType": "none", "isLegal": true, "isWicket": false,
-      "wicketType": null, "dismissedPlayerId": null,
-      "description": "0.1 Sahil Gokhale to Aarav Kulkarni: FOUR! Boundary off the bat.",
-      "descriptionSource": "deterministic", "isAiGenerated": false,
-      "createdAt": "..."
-    }
-  ]
-}
-```
-
-### Detailed Scorecard (Phase 2 Supporting Endpoint)
-- `GET /api/matches/:id/scorecard`
-- Auth: Public
-- Returns batting, bowling, extras, fall of wickets, and match cycle metadata (`404` if match unknown).
-
-### Admin Manual Simulation (Phase 2)
-- `POST /api/matches/:id/simulate`
-- Auth: Bearer JWT + `role === "admin"` enforced server-side (`401` unauthenticated, `403` fan).
-- Uses the exact same transaction-safe `MatchService.simulateOneDelivery()` path as the automatic scheduler.
-- Response `201 Created`: `{"ball": {...}, "match": {...}}`.
-
-## Over & Innings Numbering Convention (Prediction Ready)
-- `innings`: `1` (first innings) or `2` (second innings) inside a `MatchCycle`.
-- `over` (prediction target over number): **1-based** (`legalBalls` 0–5 → `over = 1`, 6–11 → `over = 2`, etc.).
-- Displayed cricket overs (`overs`): conventional completed-over notation (`17` legal balls → `"2.5"`, never decimal fraction).
-- `ballInOver`: `1..6` for legal balls; `0` for wides and no-balls.
-- Over lifecycle events: `over_started` fires on the first delivery of an over (including wide/no-ball); `over_completed` fires after 6 legal balls or with `incomplete: true` if the innings terminates mid-over.
+### Control / Error Messages
+- `{"type":"replay_complete","matchId":"demo","lastSeq":199,"replayedCount":3}`
+- `{"type":"error","code":"READ_ONLY_CHANNEL","error":"Public match WebSocket stream is read-only"}`
 
 ## Upcoming Locked Contract Targets (Not Yet Implemented)
-- `WS /ws?matchId=demo&since=0` (Phase 3)
 - `POST /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard` (Phase 4)
 - `POST /api/matches/:id/chat` (Phase 5)
 - `POST /api/matches/:id/ask` (Phase 6)

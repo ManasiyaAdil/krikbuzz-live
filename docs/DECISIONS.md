@@ -39,3 +39,11 @@
 ## ADR-010: Single-Source-of-Truth Batting & Bowling Stats
 - **Decision:** Compute batter and bowler statistics directly from committed `Ball` rows per innings rather than maintaining duplicate mutable stat counters.
 - **Why:** For a 5-over showcase (~30–40 balls per innings), aggregation is instantaneous and eliminates any risk of stats drifting out of sync with delivery history.
+
+## ADR-011: Native `ws` Library + Fast-Path Post-Commit Fan-Out
+- **Decision:** Use native `ws` (`noServer: true`, `perMessageDeflate: false`, `maxPayload: 4096`) and publish `ball_committed` immediately after `prisma.$transaction` commits using an in-memory `fastScoreboard` snapshot before running the extra `getMatchSummaryById()` read.
+- **Why:** Satisfies the exact `/ws` contract without Socket.IO overhead, avoids per-client DB queries, and dropped 50-client commit-to-client latency from `p50 576ms / max 1462ms (50 over 1000ms)` down to **`p50 3ms / p95 8ms / max 571ms (0 over 1000ms)`**.
+
+## ADR-012: Single-Instance Transport Abstraction (Redis Deferred to Phase 8)
+- **Decision:** Abstract WebSocket fan-out behind `WsBroadcastTransport` (`InProcessWsBroadcastTransport` in Phase 3) and explicitly document single-instance simulator leadership limits.
+- **Why:** Keeps Phase 3 focused and clean while allowing Redis pub/sub to drop in cleanly during Phase 8 without rewriting replay or connection state logic.

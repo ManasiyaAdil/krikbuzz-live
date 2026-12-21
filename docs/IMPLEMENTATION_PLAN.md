@@ -8,7 +8,10 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - `GET /api/matches`, `GET /api/matches/:id/balls?since=0`, `GET /api/matches/:id/scorecard`, admin-only `POST /api/matches/:id/simulate`
   - Live connected scoreboard, scorecard panel, deterministic ball feed, temporary HTTP polling (`2.5s`), admin manual simulate button
   - 34/34 backend tests (incl. isolated `krikbuzz_test` concurrency, rollback, restart recovery, and full match-cycle loop) + 5/5 frontend tests + live 65s & 32s optimized soak + browser desktop/mobile verification
-- [ ] **Phase 3: Native WebSocket, persistent sequencing & reconnect replay**
+- [x] **Phase 3: Native WebSocket, persistent sequencing & reconnect replay**
+  - Native `ws` hub at `/ws?matchId=demo&since=0` with race-safe replay-to-live state machine, single serialization, fast-path post-commit publish, heartbeat, backpressure (`1013`), Origin check, connection limits, and Redis-ready `WsBroadcastTransport`
+  - React `useMatchWebSocket` hook replacing HTTP polling with live push, dedup, gap recovery, jittered reconnect, offline/online recovery, StrictMode safety, and subtle `4`/`6`/`W` flashes
+  - 42/42 backend tests (incl. 6 native `ws` integration tests) + 5/5 frontend tests + reproducible 50-client load test (`1200/1200`, `0` missing/dupe/out-of-order, `avg 26.4ms` / `max 571ms` commit-to-client, `avg 6.9ms` fan-out, `0` over 1000ms) + multi-tab & offline/online browser QA
 - [ ] **Phase 4: Predictions & leaderboard**
 - [ ] **Phase 5: Fan chat, moderation & rate limiting**
 - [ ] **Phase 6: AI commentary, grounded Q&A & innings summary**

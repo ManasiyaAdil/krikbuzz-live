@@ -70,3 +70,44 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 ### Browser Verification (`http://localhost:5173`)
 - **Desktop (`1280×800`):** Live auto-updating HTTP polling verified (`Seq #73 → #94 → #99`), natural cycle rollovers observed (`Cycle #1: Deccan Volt won by 7 runs`, `Cycle #2: Deccan Volt won by 10 wickets`, `Cycle #3: DVT 44/0 (3.3 ov)`), innings tab switcher worked, `0` console errors, `0` warnings, `favicon.svg 200`.
 - **Mobile (`390×844`):** Initial check caught horizontal overflow on Scorecard/Ball-by-Ball cards; fixed with `min-w-0` grid/card constraints + inner `overflow-x-auto` table wrappers. Re-verified visually in fresh `390×844` screenshot: flush alignment, zero overflow, footer updated to `Phase 2 Live Simulation Build`.
+
+## Phase 3 Verification Results (2026-12-21)
+
+### Automated Tests & Builds
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, isolated `krikbuzz_test` schema, sequential files):** **8/8 files passed (42/42 tests)**
+  - `websocket.integration.test.ts` (6 tests: upgrade validation `404`/`400`/`403`/`101`, replay `since=0`/omitted/partial/empty, live fan-out + read-only + rollback suppression, reconnect replay before live + concurrent delivery during replay, out-of-order & dropped-notification recovery, ping/pong heartbeat cleanup)
+  - `ws-protocol.test.ts` (2 tests)
+  - `simulation.integration.test.ts` (1 comprehensive test)
+  - `db.integration.test.ts` (3 tests)
+  - `cricket-rules.test.ts` (12), `matches-api.test.ts` (4), `auth.test.ts` (9), `health.test.ts` (2), `env.test.ts` (3)
+- **Frontend tests:** **1/1 file passed (5/5 tests)** (incl. `MockWebSocket` live six push, duplicate suppression, zero `"HTTP Polling"` label).
+- **Production builds:** Backend `tsc` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-B0oPdGWE.js` 235.35 kB / 69.99 kB gzip).
+
+### 50-Client Native WebSocket Load Test (`npm run load:ws -- --clients=50 --duration=65 --interval=2000`)
+*Isolated `krikbuzz_test` schema, localhost backend + real Neon PostgreSQL 18.7 (note: localhost results do not substitute for Phase 9 public deployment benchmark).*
+- **Run 1 (before fast-path publish, `reconcileIntervalMs: 3000`):** `1160/1160` steady, `0` missing/dupe/out-of-order, `10/10` reconnect pass, WS fan-out `avg 3ms / max 11ms (0 > 1s)`, commit-to-client `p50 3ms / max 1213ms (50 > 1s)` (1 ball raced reconciliation during post-commit SELECT).
+- **Run 2 (`fastScoreboard`, `reconcileIntervalMs: 10000`):** `1160/1160` steady, `0` missing/dupe/out-of-order, `10/10` reconnect pass, WS fan-out `avg 3ms / max 12ms (0 > 1s)`, commit-to-client `p50 576ms / max 1462ms (50 > 1s)` (extra `getMatchSummaryById` awaited before publish).
+- **Run 3 (FINAL — `onCommitted` fast-path publish BEFORE extra summary SELECT):**
+  - `connectedClients: 50` (`40` steady, `10` disconnected & reconnected mid-run)
+  - `expectedDeliveries: 30` (`seq 168..197`), `steadyExpectedFanout: 1200`, `steadyReceived: 1200`
+  - `steadyMissing: 0`, `reconnectMissing: 0`, `reconnectOrderedPass: 10/10`
+  - `totalDuplicates: 0`, `totalOutOfOrder: 0`, `totalErrors: 0`, `totalUnexpectedDisconnects: 0`
+  - **`commitToClientLatencyMs`:** `min 1ms / avg 26.4ms / p50 3ms / p95 8ms / p99 570ms / max 571ms / over1000ms: 0`
+  - **`wsFanoutLatencyMs`:** `min 1ms / avg 6.9ms / p50 3ms / p95 7ms / p99 8ms / max 530ms / over1000ms: 0`
+  - **`simulatorIntervalsMs`:** `min 1128ms / avg 1999ms / max 2876ms / over3000ms: 0`
+
+### Live `public` Neon DB Integrity Audit (Post-Browser QA)
+- `matchCurrentSeq: 253`, `totalStoredBalls: 253`, `minSeq: 1`, `maxSeq: 253`, **`gaps: 0`, `dupes: 0`**
+- 5 continuous cycles observed (4 completed + Cycle #5 live):
+  - Cycle #1: `Deccan Volt won by 7 runs`
+  - Cycle #2: `Deccan Volt won by 10 wickets`
+  - Cycle #3: `Deccan Volt won by 10 runs`
+  - Cycle #4: `Deccan Volt won by 8 wickets`
+- Continuous Phase 3 live session (`64` intervals): **`min 1699ms / avg 2006ms / max 2363ms / over3000ms: 0`**.
+
+### Browser QA (`http://localhost:5173`)
+- **Desktop (`1280×800`):** Exact badges `LIVE`, `SIMULATED MATCH`, `WS LIVE`; NO `"HTTP Polling"` label; footer `"Phase 3 Realtime WebSocket Build"`; auto-updated `#178 → #184` with zero clicks; no 2.5s REST polling loop; `0` console errors, `0` warnings.
+- **Multi-tab:** Two tabs matched identically at Cycle #4, Seq `#199`, `CTN 21/1 (2.1 ov)`.
+- **Offline → Online:** Offline showed `PAUSED (OFFLINE)` / `OFFLINE` banner preserving `#211`; returning online restored `WS LIVE` and caught up seamlessly to `#226` (`DVT 13/1`, Target `49`).
+- **Mobile (`390×844`):** Live at `#234` (`DVT 24/2`, `2.2 ov`), zero page-level overflow, inner table scroll intact.

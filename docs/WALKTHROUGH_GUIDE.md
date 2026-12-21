@@ -1,10 +1,9 @@
-# Walkthrough Guide — Krikbuzz Live (Through Phase 2)
+# Walkthrough Guide — Krikbuzz Live (Through Phase 3)
 
-## Key Phase 2 Files
-1. **`backend/src/cricket/rules.ts`**: Pure deterministic rules (`formatOvers`, `calculateRunRate`, `applyDelivery`, `generateDeliveryOutcome`, `buildDeterministicDescription`).
-2. **`backend/src/cricket/stats.ts`**: Single-source-of-truth batting & bowling stats computed from committed `Ball` rows.
-3. **`backend/src/cricket/events.ts`**: Post-commit domain events (`over_started`, `ball_committed`, `over_completed`, `innings_completed`, `match_cycle_completed`).
-4. **`backend/src/cricket/simulator.ts`**: Chained `setTimeout` scheduler (`BALL_INTERVAL_MS=2000`) with graceful shutdown.
-5. **`backend/src/repositories/match.repository.ts`**: `SELECT ... FOR UPDATE` PostgreSQL transaction engine + immutable roster cache.
-6. **`backend/src/routes/match.routes.ts`**: `GET /api/matches`, `GET /api/matches/:id/balls?since=0`, `GET /api/matches/:id/scorecard`, admin-only `POST /api/matches/:id/simulate`.
-7. **`frontend/src/pages/HomePage.tsx` & `ScorecardPanel.tsx`**: Live HTTP-polling match centre (`2.5s`), scorecard switcher, recent pills, and deterministic ball-by-ball feed.
+## Key Phase 3 Files
+1. **`backend/src/ws/protocol.ts`**: Canonical `WsBallMessage` (`type: "ball"`, top-level `seq`), `WsScoreboardSnapshot`, and strict `parseUpgradeRequest()`.
+2. **`backend/src/ws/publisher.ts`**: `WsBroadcastTransport` abstraction (`InProcessWsBroadcastTransport` now; Redis pub/sub ready in Phase 8).
+3. **`backend/src/ws/hub.ts`**: `MatchWebSocketHub` — race-safe `replaying → live` state machine, bounded batch replay, dedup, gap reconciliation, heartbeat, backpressure (`1013`), Origin check, connection limits, graceful shutdown.
+4. **`backend/src/repositories/match.repository.ts`**: `getMatchCursor()`, `getBallsRange()`, and fast-path `onCommitted` publishing right after transaction commit.
+5. **`frontend/src/hooks/useMatchWebSocket.ts`**: Reusable React hook handling REST→WS cursor handoff, dedup, gap catch-up, jittered exponential backoff, offline/online recovery, StrictMode safety, and `4`/`6`/`W` flash state.
+6. **`tests/load/ws-load-test.ts`**: Reproducible 50-client native `ws` benchmark (`npm run load:ws`).

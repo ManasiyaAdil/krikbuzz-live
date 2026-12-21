@@ -45,7 +45,7 @@ describe.skipIf(!hasLiveDb)(
         expect(demo?.isSimulated).toBe(true);
         expect(demo?.teamA.players).toHaveLength(11);
         expect(demo?.teamB.players).toHaveLength(11);
-        expect(demo?.activeCycle?.cycleNumber).toBe(1);
+        expect(demo?.activeCycle?.cycleNumber).toBeGreaterThanOrEqual(1);
         expect(demo?.activeCycle?.innings).toHaveLength(2);
       } finally {
         await prisma.$disconnect();

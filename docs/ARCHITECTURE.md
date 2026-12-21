@@ -1,37 +1,36 @@
-# Architecture — Krikbuzz Live
-
-## Overview (Through Phase 2)
+# Architecture — Krikbuzz Live (Through Phase 3)
 
 ```mermaid
 flowchart LR
-  Browser["React + Vite Frontend (2.5s HTTP Polling)"] -->|REST JSON| API["Express API (TypeScript)"]
-  Scheduler["MatchSimulatorScheduler (chained setTimeout)"] --> MatchService["MatchService"]
-  API --> AuthMW["Auth & RBAC Middleware"]
+  Clients["50+ Native WS Clients / React SPA"] <-->|WS /ws?matchId=demo&since=N| WSHub["MatchWebSocketHub (ws)"]
+  Clients -->|Initial REST + Recovery| API["Express API (TypeScript)"]
+  Scheduler["MatchSimulatorScheduler (2000ms)"] --> MatchService["MatchService"]
   API --> MatchService
-  MatchService --> MatchRepo["PrismaMatchRepository (SELECT FOR UPDATE)"]
-  MatchService --> EventBus["InProcessMatchEventBus (Phase 3 WS hook)"]
-  MatchRepo --> Rules["Pure Cricket Rules & Stats Engine"]
+  MatchService --> MatchRepo["PrismaMatchRepository (FOR UPDATE)"]
+  MatchRepo -->|Fast-path post-commit| EventBus["InProcessMatchEventBus"]
+  EventBus --> Transport["WsBroadcastTransport (Redis-ready)"]
+  Transport --> WSHub
   MatchRepo --> PG[("Neon PostgreSQL 18.7")]
-  EventBus -.-> WS["Phase 3: Native ws Hub"]
+  WSHub -.->|Replay & 10s Room Reconcile| PG
 ```
 
-## Cricket Simulation Components (`backend/src/`)
-1. **`cricket/rules.ts`**: Pure, side-effect-free scoring rules, overs formatting (`floor(legalBalls/6).legalBalls%6`), CRR/RRR/SR/Econ math (zero-safe), delivery generator with injectable `RandomSource`, deterministic factual description builder, and `applyDelivery()` transition function.
-2. **`cricket/stats.ts`**: Aggregates batting (`runs`, `ballsFaced` excluding wides but including no-balls, `4s`, `6s`, `SR`, dismissal) and bowling (`legalBalls`, `overs`, `runsConceded`, `wickets`, `wides`, `noBalls`, `Econ`) directly from committed `Ball` rows (single source of truth).
-3. **`cricket/events.ts`**: Defines post-commit domain events (`over_started`, `ball_committed`, `over_completed`, `innings_completed`, `match_cycle_completed`) and `MatchEventPublisher` interface ready for Phase 3 WebSocket broadcasting and Phase 4 predictions.
-4. **`cricket/simulator.ts`**: Sequential chained-`setTimeout` scheduler with `inFlight` lock, graceful shutdown, and zero overlapping ticks. Default cadence `BALL_INTERVAL_MS=2000`.
-5. **`repositories/match.repository.ts`**:
-   - Wraps every delivery in a PostgreSQL transaction using `SELECT id FROM matches WHERE id = $1 FOR UPDATE` to serialize concurrent simulator ticks, multi-instance writers, and manual admin requests.
-   - Atomically allocates `currentSeq + 1`, inserts `Ball`, updates `Innings`, and handles over/innings/match-cycle transitions without ever resetting `seq` or `Match.id = "demo"`.
-   - Caches immutable fictional team/player rosters per `matchId` to reduce WAN database round-trips per tick.
-6. **`services/match.service.ts`**: Shared entry point for both automatic ticks and `POST /api/matches/:id/simulate`. Publishes domain events **strictly after** database commit.
+## Race-Safe Replay-to-Live Protocol (`backend/src/ws/hub.ts`)
+1. **Register FIRST in `replaying` state** before reading the database high-water mark so no live delivery can slip between snapshot and subscription.
+2. **Capture high-water mark** (`matches.current_seq`) from PostgreSQL.
+3. **Bounded batch replay** fetches `(since, highWaterMark]` in ascending `seq` order (`replayBatchSize = 200`, looping until complete — never truncating history).
+4. **Buffer & deduplicate** any live events arriving during replay in `pendingBuffer: Map<number, WsBallMessage>` keyed by `seq`.
+5. **Drain in ascending order:** discard `seq <= lastSentSeq`; if a gap appears (`nextBufferedSeq > lastSentSeq + 1`), reconcile missing balls from PostgreSQL before sending the buffered frame.
+6. **Atomic transition to `live` mode** inside a synchronous Node.js tick after buffer drain completes; emits `replay_complete`.
+7. **Live mode safety:** drops `seq <= lastSentSeq`; sends `seq === lastSentSeq + 1` using a single serialized JSON string across the whole room; on gap (`seq > lastSentSeq + 1`), flips back to `replaying` and catches up from PostgreSQL.
+8. **Room-level periodic reconciliation:** single lightweight cursor query per active room every `10s` recovers completely dropped in-process notifications without querying PostgreSQL per client.
 
-## Restart Recovery & Loop Isolation
-- On restart, the scheduler resumes from persisted `matches`, `match_cycles`, and `innings` rows.
-- When Cycle `N` completes (chase achieved, overs exhausted, or 10 wickets lost), Cycle `N` is marked `completed` with `winnerTeamId` and `resultText`, and Cycle `N+1` is immediately created (alternating batting-first team). Historical cycles, innings, and balls remain intact; `match.currentSeq` keeps increasing monotonically.
+## Heartbeat, Backpressure & Security
+- Ping/pong heartbeat every `WS_HEARTBEAT_MS` (`15s` default); unresponsive clients terminated and removed from room.
+- Slow clients exceeding `WS_MAX_BUFFERED_BYTES` (`1 MB` default) are closed cleanly with code `1013` so they reconnect and replay from their last processed `seq`.
+- Public channel is strictly read-only (`READ_ONLY_CHANNEL` error on client messages); max payload `4096` bytes; browser `Origin` allowlist enforced while non-browser test clients without `Origin` are allowed.
+- Global (`WS_MAX_CONNECTIONS=500`) and per-IP (`WS_MAX_CONNECTIONS_PER_IP=100`) limits protect against connection exhaustion.
 
-## Simplified Rules & Known Limitations (Honest Scope)
-- **Format:** Simulated 5-over showcase (30 legal balls per innings, max 10 wickets).
-- **Dismissals:** Supports `bowled`, `caught`, `lbw`, `stumped`, and `hit_wicket` on legal deliveries only. Wickets are intentionally excluded on no-balls and wides; `run_out`, `bye`, and `leg_bye` are not generated in Phase 2.
-- **Real-time transport:** Phase 2 uses temporary 2.5s HTTP polling in the UI; native WebSocket push arrives in Phase 3.
-- **Descriptions:** Delivery descriptions are deterministic factual templates (`isAiGenerated: false`); Gemini AI commentary arrives in Phase 6.
+## Current Single-Instance Limitations & Scaling to 100,000 Fans
+- **Current limitation:** `InProcessMatchEventBus` and `InProcessWsBroadcastTransport` work inside a single Node.js instance. The PostgreSQL `FOR UPDATE` lock protects sequence allocation and scoring atomicity, **but does not elect a single automatic simulator leader across multiple servers**.
+- **What breaks first at 100,000 fans:** Single-process memory/file descriptors/event-loop fan-out (`100k` open sockets & serializing/sending frames from one Node process), plus simultaneous simulator timers across replicas if scaled horizontally without separating the worker.
+- **Planned Phase 8 scaling architecture:** Dedicated single-leader simulator worker → PostgreSQL (durable source of truth) → Redis Pub/Sub → stateless horizontal fleet of WebSocket gateways behind a L7 load balancer (HTTPS/WSS) + replay read-replicas/caching for burst reconnects.
