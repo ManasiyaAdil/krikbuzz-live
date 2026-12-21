@@ -45,3 +45,8 @@ Honest record of where AI assisted development, how code was reviewed/verified, 
   - Phase 6 E2E: **6/6** accepted (`six`, `wide`, `wicket`, `four` commentary, 3-highlight summary, natural-language Q&A + safe refusals).
   - Browser QA caught 1 real live hallucination (`"38 runs off 8 balls, hitting 8 sixes"`) and 1 grammar glitch (`"1 runs."`) — both fixed with semantic validation and regression unit tests.
 - **Where deterministic logic was preferred over AI:** All cricket math, SQL facts querying, numerical rendering of `Ask the Match` answers, semantic grounding checks, prompt-injection/secret refusals, queue/circuit-breaker/budget controls, and idempotent DB persistence.
+
+## Phase 7
+- **Where AI assisted:** Micro-batched commentary (`generateBatchedBallCommentary`, `validateBatchedCommentary`), stricter batting/bowling attribution checks, design tokens (`index.css`), real-data `MatchCharts.tsx`, Quick Section Jump nav, `React.lazy` splitting, `scripts/check-secrets.cjs` CI scanner, regression tests, and docs.
+- **Real Gemini batch verification:** `6` balls processed in **`1` API call** (`6/6 accepted`, `0` rejected, `6706ms`, clean `"1 run"` singular grammar, zero cross-ball leakage).
+- **Where deterministic logic was preferred over AI:** All chart calculations (`Runs per Over`, `Cumulative Total`, `Scoring Mix`), secret scanning, route auth on `/ai-metrics`, session token validation, and batch sequence isolation checks.

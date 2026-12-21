@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AskMatchPanel } from '../../frontend/src/components/AskMatchPanel';
 import { InningsSummaryPanel } from '../../frontend/src/components/InningsSummaryPanel';
+import { MatchCharts } from '../../frontend/src/components/MatchCharts';
 
 describe('Phase 6 Frontend Panels (Ask the Match & Innings Summaries)', () => {
   afterEach(() => {
@@ -112,5 +113,42 @@ describe('Phase 6 Frontend Panels (Ask the Match & Innings Summaries)', () => {
     await user.click(screen.getByRole('tab', { name: /C3 · Inn 2/i }));
     expect(screen.getByText('Deterministic Fallback')).toBeInTheDocument();
     expect(screen.getByText('Old one')).toBeInTheDocument();
+  });
+
+  it('renders MatchCharts momentum visualization strictly from provided stored deliveries', () => {
+    const base = {
+      matchId: 'demo',
+      matchCycleId: 'c1',
+      cycleNumber: 1,
+      innings: 1,
+      batterId: 'p1',
+      batterName: 'Aarav Kulkarni',
+      bowlerId: 'b1',
+      bowlerName: 'Sahil Gokhale',
+      extraType: 'none' as const,
+      isLegal: true,
+      wicketType: null,
+      dismissedPlayerId: null,
+      description: 'Ball',
+      descriptionSource: 'deterministic' as const,
+      isAiGenerated: false,
+      createdAt: new Date().toISOString()
+    };
+    render(
+      <MatchCharts
+        cycleNumber={1}
+        inningsNumber={1}
+        battingShortName="DVT"
+        balls={[
+          { ...base, id: '1', seq: 1, over: 1, ballInOver: 1, runsOffBat: 4, extraRuns: 0, runs: 4, isWicket: false },
+          { ...base, id: '2', seq: 2, over: 1, ballInOver: 2, runsOffBat: 6, extraRuns: 0, runs: 6, isWicket: false },
+          { ...base, id: '3', seq: 3, over: 2, ballInOver: 1, runsOffBat: 0, extraRuns: 1, runs: 1, extraType: 'wide', isLegal: false, isWicket: false }
+        ]}
+      />
+    );
+    expect(screen.getByText(/Innings Momentum/i)).toBeInTheDocument();
+    expect(screen.getByText('11 runs')).toBeInTheDocument();
+    expect(screen.getByText('Ov 1')).toBeInTheDocument();
+    expect(screen.getByText('Ov 2')).toBeInTheDocument();
   });
 });

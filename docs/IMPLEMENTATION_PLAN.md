@@ -33,6 +33,10 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - `CommentaryService` (async queue, circuit breaker, budget, recovery, idempotent WS `commentary_updated`), `MatchFactsService`, `AskService` (`POST /api/matches/:id/ask`), `InningsSummaryService` (`GET /api/matches/:id/summaries`, WS `innings_summary`), semantic `grounding.ts` validator
   - Frontend `AskMatchPanel`, `InningsSummaryPanel`, in-place WS `commentary_updated` handler & honest `AI Commentary` / `Deterministic fallback` badges
   - 72/72 backend tests + 12/12 frontend tests (**84/84 total**), real Gemini E2E (`6/6` accepted), 50-client slow-AI commentary+chat load test (`1500/1500`, `wsFanout max 15ms`, `simulator over3000ms: 0`), real desktop/mobile Gemini browser QA (catching & fixing live `8 sixes` hallucination and `"1 runs"` grammar bug!)
-- [ ] **Phase 7: Complete UI/UX & accessibility polish**
+- [x] **Phase 7: Complete UI/UX, accessibility, charts & AI quality hardening**
+  - Reusable `:root` design tokens, dark custom scrollbar, Quick Section Jump nav (`scroll-mt-32`), real-data `MatchCharts`, mobile scorecard swipe cue, zero dev-phase labels, `React.lazy` code splitting (`259.65 kB` initial bundle)
+  - Fixed stale-token `predictions/me` `401` spam, completed-innings `BOWLING` badge, mobile Hero `min-w-0` clipping (`390px` & `320px`)
+  - Micro-batched commentary (`batchSize=6`, verified live `6/6` in `1` Gemini call), stricter semantic grounding, admin-only `/ai-metrics` (`401` verified), `scripts/check-secrets.cjs` CI guard (`0` leaks)
+  - **86/86 automated tests** (`73` backend + `13` frontend), 50-client regression (`1500/1500`, `wsFanout max 16ms`, `simulator over3000ms: 0`), multi-viewport browser QA (`320`, `390`, `768`, `1280`, `1440`)
 - [ ] **Phase 8: Redis pub/sub multi-instance scaling & bonus features**
 - [ ] **Phase 9: Security audit, 50-client WS benchmark, contract testing & deployment**

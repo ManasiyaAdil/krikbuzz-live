@@ -443,7 +443,7 @@ describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
     const user = userEvent.setup();
     renderAt('/signup');
 
-    await user.click(screen.getByRole('button', { name: /create fan account/i }));
+    await user.click(await screen.findByRole('button', { name: /create fan account/i }));
 
     expect(await screen.findByText(/Name must be at least 2 characters/i)).toBeInTheDocument();
     expect(screen.getByText(/Email is required/i)).toBeInTheDocument();
@@ -487,7 +487,7 @@ describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
     const user = userEvent.setup();
     renderAt('/login');
 
-    await user.type(screen.getByLabelText(/email address/i), 'fan@example.com');
+    await user.type(await screen.findByLabelText(/email address/i), 'fan@example.com');
     await user.type(screen.getByLabelText(/^password$/i), 'password123');
     await user.click(screen.getByRole('button', { name: /^log in$/i }));
 
@@ -510,7 +510,7 @@ describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
     const user = userEvent.setup();
     renderAt('/login');
 
-    await user.type(screen.getByLabelText(/email address/i), 'fan@example.com');
+    await user.type(await screen.findByLabelText(/email address/i), 'fan@example.com');
     await user.type(screen.getByLabelText(/^password$/i), 'wrongpass');
     await user.click(screen.getByRole('button', { name: /^log in$/i }));
 

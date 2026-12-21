@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildDeterministicInningsHighlights,
   validateBallCommentary,
+  validateBatchedCommentary,
   validateInningsHighlights
 } from '../../backend/src/ai/grounding';
 import {
@@ -166,6 +167,46 @@ describe('Innings Summary Highlights Validator', () => {
         hallFacts
       ).valid
     ).toBe(false);
+    // Phase 7: batting/bowling attribution swap & >10 wickets rejected
+    expect(
+      validateInningsHighlights(
+        [
+          'Deccan Volt scored 52/2 in 5.0 overs.',
+          'Sahil Gokhale was the top scorer with 28 runs.',
+          'Aarav Kulkarni took 2 wickets.'
+        ],
+        sampleFacts
+      ).valid
+    ).toBe(false);
+    expect(
+      validateInningsHighlights(
+        [
+          'Deccan Volt lost 12 wickets in 5.0 overs.',
+          'Aarav Kulkarni scored 28 runs.',
+          'Highest over produced 16 runs.'
+        ],
+        sampleFacts
+      ).valid
+    ).toBe(false);
+  });
+});
+
+describe('Micro-Batched Commentary Validation (Phase 7)', () => {
+  it('accepts valid per-seq items and rejects foreign seqs, duplicate seqs, missing seqs, and cross-ball leakage', () => {
+    const batch = [SIX_FACTS, WIDE_FACTS, WICKET_FACTS];
+    const checked = validateBatchedCommentary(
+      [
+        { seq: 10, commentary: 'A massive six by Aarav Kulkarni! 6 runs added.' },
+        { seq: 10, commentary: 'Duplicate seq 10 must be rejected.' },
+        { seq: 999, commentary: 'Foreign seq 999 must be rejected.' },
+        { seq: 11, commentary: 'A wide delivery from Sahil Gokhale, 1 extra.' }
+        // seq 12 intentionally missing
+      ],
+      batch
+    );
+    expect(checked.accepted).toHaveLength(2);
+    expect(checked.accepted.map((a) => a.seq)).toEqual([10, 11]);
+    expect(checked.rejected.map((r) => r.seq).sort((a, b) => a - b)).toEqual([10, 12, 999]);
   });
 });
 

@@ -240,3 +240,34 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
   2. Live AI commentary emitted `"1 runs."` → added `\b1\s+runs\b` check in `validateBallCommentary()` + singular rule in prompt + added regression test.
   3. Cleaned up synthetic `qa-browser-p6@example.com` (`delChat: 1`) and stopped both QA daemons.
 - **Session recordings:** `recording.mp4` and `recording_2.mp4` saved in conversation artifacts.
+
+## Phase 7 Verification Results (2026-12-21)
+
+### Security, Secret Scan & Data Audit
+- **`node scripts/check-secrets.cjs`:** `Secret scan passed (141 tracked files checked, 0 leaks).` (also added to `.github/workflows/ci.yml`).
+- **`GET /api/matches/demo/ai-metrics` unauthenticated:** Live HTTP **`401`** confirmed.
+- **Persisted `innings_summaries` audit:** `public` (`0` rows, `0` suspicious); `krikbuzz_test` (`7` rows, `0` suspicious).
+
+### Automated Tests, Typecheck & Production Builds
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, strict `schema=krikbuzz_test`):** **17/17 files passing (`73/73` tests)** (incl. new batched commentary leakage, attribution swap, `>10` wickets, and `/ai-metrics` `401` tests).
+- **Frontend tests:** **3/3 files passing (`13/13` tests)** (incl. `MatchCharts` real-data rendering & async lazy route queries).
+- **Grand total: `86/86` automated tests passing (`0` failed, `0` skipped).**
+- **Production builds:** Backend `tsc -p tsconfig.build.json` exit `0`; Frontend `vite v6.4.6` with route-level code splitting (`index`: `259.65 kB` / `76.22 kB` gzip; `SignupPage`: `6.19 kB`, `AdminPage`: `5.50 kB`, `LoginPage`: `4.88 kB`, `ProfilePage`: `3.45 kB`, `NotFoundPage`: `0.69 kB`).
+
+### Real Gemini 6-Ball Micro-Batch Verification (`gemini-3.5-flash-lite`)
+- **`apiCallsMade: 1`** for **`6` deliveries (`seq 892..897`)**, `latencyMs: 6706ms`, **`acceptedCount: 6/6`, `rejectedCount: 0`**, clean `"1 run"` singular grammar, zero cross-ball leakage.
+
+### 50-Client Phase 7 Regression Benchmark (`--clients=50 --duration=60 --interval=2000 --no-reconnect --chat-slow-ms=1500`)
+- `seqRange: "948..977"`, `expectedDeliveries: 30`, **`steadyReceived: 1500/1500`** (`0` missing/dupes/out-of-order/errors/disconnects)
+- **`commitToClientLatencyMs`:** `min 2ms / avg 24.7ms / p50 7ms / p95 14ms / p99 538ms / max 538ms / over1000ms: 0`
+- **`wsFanoutLatencyMs`:** `min 2ms / avg 6.8ms / p50 6ms / p95 11ms / p99 14ms / max 16ms / over1000ms: 0`
+- **`simulatorIntervalsMs`:** `min 1239ms / avg 1989ms / max 2841ms / over3000ms: 0`
+- **Slow-AI chat (`1500ms`) + commentary:** `400/400` chat fan-out, commentary `queueDepth: 0`, `inFlight: 0`, `circuitState: "closed"`.
+
+### Multi-Viewport Browser QA (`320px`, `390px`, `768px`, `1280px`, `1440px`)
+- **Desktop (`1280×800`, `1440×900`):** Zero dev phase labels, single-row `RECENT DELIVERIES` (10 chips), Quick Jump nav, `Innings Momentum` charts, `Ask the Match` grounded DB answer, `0` `/predictions/me` `401`s, `0` console errors.
+- **Tablet (`768×1024`):** Clean stacking, single-row header/jump nav, zero overflow.
+- **Mobile (`390×844`, `320×640`):** Initial pass caught Hero right-side clipping (`min-w-0` missing) & `Ask AI` jump tucking behind sticky bar (`scroll-mt-20` too short). After fixing (`min-w-0 grid-cols-1`, `scroll-mt-32`, `.dark-scroll`, `BOWLING` badge guard), focused re-check **passed all 3 checks** at both `390×844` and `320×640` with zero clipping and crisp clearance!
+- **Honest tooling limits:** `evaluate_script` was denied by user permission rule, so programmatic `axe-core` / Lighthouse / `scrollWidth` numeric dumps could not run in Chrome DevTools; visual inspection, semantic ARIA snapshots, keyboard/label checks, and Vite bundle size metrics were captured directly.
+- **Session recordings:** `recording.mp4` and `recording_2.mp4` saved in conversation artifacts (`9568aced-294d-4766-ba35-0611e9f1ddce`).

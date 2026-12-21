@@ -88,8 +88,10 @@
 ### 2. Innings Summaries (Supporting — G2)
 - `GET /api/matches/:id/summaries` → `200 {"summaries":[{id,inningsId,matchCycleId,cycleNumber,inningsNumber,battingTeamName,bowlingTeamName,totalRuns,wickets,overs,highlights:[h1,h2,h3],source:"ai"|"fallback",model,generatedAt}]}`
 
-### 3. Commentary Metrics (Supporting)
-- `GET /api/matches/:id/ai-metrics` → `200 {"commentary":{enabled,queueDepth,inFlight,circuitState,consecutiveFailures,requestsToday,dailyBudget,aiAccepted,validationRejected,fallbackUsed}}`
+### 3. Commentary Metrics (Admin Only — Updated Phase 7)
+- `GET /api/matches/:id/ai-metrics`
+- Auth: `Authorization: Bearer ADMIN_TOKEN` (`401` unauthenticated, `403` fan)
+- Response (`200`): `{"commentary":{enabled,queueDepth,inFlight,circuitState,consecutiveFailures,requestsToday,dailyBudget,aiAccepted,validationRejected,fallbackUsed}}`
 
 ## WebSocket Protocol (`/ws?matchId=demo&since=0`)
 - Ball events unchanged: `{"type":"ball","seq":<int>,...}`

@@ -195,5 +195,9 @@ describe('POST /api/matches/:id/ask Grounded Q&A Contracts', () => {
     const limited = await request(app).post('/api/matches/demo/ask').send({ question: 'Current score?' });
     expect(limited.status).toBe(429);
     expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+
+    // Phase 7 security: operational /ai-metrics endpoint requires admin auth (401 unauthenticated)
+    const metricsUnauth = await request(app).get('/api/matches/demo/ai-metrics');
+    expect(metricsUnauth.status).toBe(401);
   });
 });

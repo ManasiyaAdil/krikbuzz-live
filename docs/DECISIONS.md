@@ -83,3 +83,11 @@
 ## ADR-021: Move Away from Retired `gemini-2.0-flash` to `gemini-3.5-flash-lite`
 - **Decision:** Configure `GEMINI_MODEL=gemini-3.5-flash-lite` across `.env.example`, `backend/.env`, and code default.
 - **Why:** Official `ai.google.dev` docs confirm `gemini-2.0-flash` was shut down on June 1, 2026 and `gemini-2.5-flash` deprecated/auto-routed as of December 1, 2026.
+
+## ADR-022: Micro-Batched AI Commentary for Quota Sustainability
+- **Decision:** Default `AI_COMMENTARY_BATCH_SIZE=6` and `AI_COMMENTARY_BATCH_WAIT_MS=4000ms` with strict per-`seq` validation (`validateBatchedCommentary()`).
+- **Why:** Cuts daily provider requests **6×** (`~43,200 → ~7,200 RPD` at 2s/ball; `~4,320 RPD` at batch `10`) with zero cross-ball leakage, while keeping `AI_COMMENTARY_MAX_REQUESTS_PER_DAY` active for free-tier protection.
+
+## ADR-023: Admin-Only Operational Metrics & Route-Level Code Splitting
+- **Decision:** Protect `GET /api/matches/:id/ai-metrics` with `authenticate + requireRole('admin')` and lazy-load `/login`, `/signup`, `/profile`, `/admin`, and `*` routes via `React.lazy`.
+- **Why:** Keeps internal queue/budget telemetry private and shrank the initial live match-centre JS bundle from `270.10 kB` down to `259.65 kB` (`76.22 kB` gzip) even after adding charts and jump navigation.
