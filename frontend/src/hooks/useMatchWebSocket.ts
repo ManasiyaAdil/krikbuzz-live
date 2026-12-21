@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import type {
   BallItem,
   ChatMessageItem,
+  InningsSummaryItem,
   LeaderboardEntry,
   MatchScorecard,
   MatchSummary,
@@ -56,6 +57,7 @@ export interface UseMatchWebSocketResult {
   leaderboardVersion: number;
   liveChatMessages: ChatMessageItem[];
   chatReconnectVersion: number;
+  liveSummaries: InningsSummaryItem[];
   connectionState: WsConnectionState;
   lastSeq: number;
   lastEventAt: Date | null;
@@ -76,6 +78,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
   const [leaderboardVersion, setLeaderboardVersion] = useState<number>(0);
   const [liveChatMessages, setLiveChatMessages] = useState<ChatMessageItem[]>([]);
   const [chatReconnectVersion, setChatReconnectVersion] = useState<number>(0);
+  const [liveSummaries, setLiveSummaries] = useState<InningsSummaryItem[]>([]);
   const [connectionState, setConnectionState] = useState<WsConnectionState>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'connecting'
   );
@@ -345,6 +348,37 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
           return;
         }
 
+        if (payload.type === 'commentary_updated') {
+          // Non-ball event: updates matching ball entry in-place by ballSeq.
+          // NEVER advances lastSeq, NEVER creates duplicate rows, and NEVER lets late fallback overwrite verified AI.
+          setBalls((prev) =>
+            prev.map((ball) => {
+              if (ball.seq !== payload.ballSeq) return ball;
+              if (ball.isAiGenerated && payload.source !== 'ai') return ball;
+              return {
+                ...ball,
+                description: payload.commentary,
+                descriptionSource: payload.source === 'ai' ? 'ai' : 'deterministic',
+                isAiGenerated: payload.source === 'ai'
+              };
+            })
+          );
+          return;
+        }
+
+        if (payload.type === 'innings_summary') {
+          // Non-ball event: dedupe by inningsId and keep newest first.
+          setLiveSummaries((prev) => {
+            const byInnings = new Map<string, InningsSummaryItem>();
+            byInnings.set(payload.summary.inningsId, payload.summary);
+            for (const s of prev) {
+              if (!byInnings.has(s.inningsId)) byInnings.set(s.inningsId, s);
+            }
+            return Array.from(byInnings.values()).slice(0, 8);
+          });
+          return;
+        }
+
         if (payload.type === 'error') {
           setError(payload.error);
           return;
@@ -506,6 +540,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     leaderboardVersion,
     liveChatMessages,
     chatReconnectVersion,
+    liveSummaries,
     connectionState,
     lastSeq,
     lastEventAt,

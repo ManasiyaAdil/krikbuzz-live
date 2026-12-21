@@ -6,9 +6,11 @@ import type {
   HealthResponse
 } from '../types/auth';
 import type {
+  AskMatchResponse,
   BallItem,
   ChatHistoryResponse,
   ChatMessageItem,
+  InningsSummaryItem,
   LeaderboardResponse,
   MatchScorecard,
   MatchSummary,
@@ -174,5 +176,16 @@ export const api = {
         headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify({ text })
       }
+    ),
+
+  askMatch: (matchId: string, question: string) =>
+    request<AskMatchResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question })
+    }),
+
+  getSummaries: (matchId: string) =>
+    request<{ summaries: InningsSummaryItem[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/summaries`
     )
 };

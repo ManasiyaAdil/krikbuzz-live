@@ -3,15 +3,15 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
-  BarChart3,
-  Bot,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Wifi,
   WifiOff
 } from 'lucide-react';
+import { AskMatchPanel } from '../components/AskMatchPanel';
 import { ChatPanel } from '../components/ChatPanel';
+import { InningsSummaryPanel } from '../components/InningsSummaryPanel';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
@@ -21,6 +21,7 @@ import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { api } from '../lib/api';
 import type {
   ChatMessageItem,
+  InningsSummaryItem,
   LeaderboardEntry,
   PredictionItem,
   PredictionWindowInfo,
@@ -28,21 +29,6 @@ import type {
 } from '../types/match';
 
 const DEMO_MATCH_ID = 'demo';
-
-const UPCOMING_MODULES = [
-  {
-    title: 'Ask the Match (AI)',
-    phase: 'Phase 6',
-    description: 'Grounded Q&A using verified database statistics and safe refusal rules.',
-    icon: Bot
-  },
-  {
-    title: 'AI Commentary & Summary',
-    phase: 'Phase 6',
-    description: 'Async one-line ball commentary and three grounded innings highlights.',
-    icon: BarChart3
-  }
-];
 
 function getConnectionBadge(state: WsConnectionState): {
   label: string;
@@ -74,6 +60,7 @@ export function HomePage() {
     leaderboardVersion,
     liveChatMessages,
     chatReconnectVersion,
+    liveSummaries,
     connectionState,
     lastSeq,
     lastEventAt,
@@ -97,6 +84,8 @@ export function HomePage() {
   const [chatHistory, setChatHistory] = useState<ChatMessageItem[]>([]);
   const [chatLoading, setChatLoading] = useState(true);
   const [chatHistoryError, setChatHistoryError] = useState<string | null>(null);
+  const [fetchedSummaries, setFetchedSummaries] = useState<InningsSummaryItem[]>([]);
+  const [summariesLoading, setSummariesLoading] = useState(true);
 
   const loadPredictionState = useCallback(async () => {
     try {
@@ -221,6 +210,35 @@ export function HomePage() {
       active = false;
     };
   }, [chatReconnectVersion]);
+
+  // Fetch completed innings summaries initially and on reconnect.
+  useEffect(() => {
+    let active = true;
+    api
+      .getSummaries(DEMO_MATCH_ID)
+      .then((res) => {
+        if (!active) return;
+        setFetchedSummaries(res.summaries);
+      })
+      .catch(() => {
+        // Keep last known summaries.
+      })
+      .finally(() => {
+        if (active) setSummariesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [chatReconnectVersion]);
+
+  const mergedSummaries = (() => {
+    const byInnings = new Map<string, InningsSummaryItem>();
+    for (const s of liveSummaries) byInnings.set(s.inningsId, s);
+    for (const s of fetchedSummaries) {
+      if (!byInnings.has(s.inningsId)) byInnings.set(s.inningsId, s);
+    }
+    return Array.from(byInnings.values()).slice(0, 8);
+  })();
 
   const mergedChatMessages = (() => {
     const byId = new Map<string, ChatMessageItem>();
@@ -579,7 +597,7 @@ export function HomePage() {
                 Ball-by-Ball Feed
               </h2>
               <p className="text-xs text-stadium-muted">
-                Native WebSocket stream · Deterministic descriptions (AI in Phase 6)
+                Native WebSocket stream · Async AI commentary with factual fallback
               </p>
             </div>
             <StatusBadge tone="muted">{feedBalls.length} shown</StatusBadge>
@@ -615,8 +633,14 @@ export function HomePage() {
                         {ball.description ??
                           `${ball.bowlerName} to ${ball.batterName}: ${ball.runs} run(s).`}
                       </p>
-                      <span className="mt-1 inline-block font-mono text-[9px] uppercase tracking-wider text-stadium-muted/75">
-                        {ball.isAiGenerated ? 'AI Commentary' : 'Deterministic description'}
+                      <span
+                        className={`mt-1 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider ${
+                          ball.isAiGenerated
+                            ? 'text-stadium-volt'
+                            : 'text-stadium-muted/75'
+                        }`}
+                      >
+                        {ball.isAiGenerated ? 'AI Commentary' : 'Deterministic fallback'}
                       </span>
                     </div>
                   </article>
@@ -627,8 +651,8 @@ export function HomePage() {
         </section>
       </div>
 
-      {/* Live Fan Chat (Phase 5) */}
-      <div className="mt-8">
+      {/* Live Fan Chat (Phase 5) & Ask the Match (Phase 6) */}
+      <div className="mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
         <ChatPanel
           matchId={DEMO_MATCH_ID}
           messages={mergedChatMessages}
@@ -640,41 +664,14 @@ export function HomePage() {
           currentUserId={user?.id ?? null}
           onApprovedMessage={addApprovedChatMessage}
         />
+
+        <AskMatchPanel matchId={DEMO_MATCH_ID} />
       </div>
 
-      {/* Upcoming Modules (Honest Phase 6 Status) */}
-      <section aria-labelledby="roadmap-heading" className="mt-10">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="roadmap-heading" className="font-display text-xl font-bold text-stadium-text">
-            Upcoming Modules
-          </h2>
-          <span className="text-xs text-stadium-muted">Scheduled in Phase 6</span>
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {UPCOMING_MODULES.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <article
-                key={mod.title}
-                className="flex flex-col rounded-2xl border border-stadium-border bg-stadium-surface/60 p-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-stadium-border bg-stadium-bg text-stadium-sky">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <StatusBadge tone="muted">{mod.phase}</StatusBadge>
-                </div>
-                <h3 className="mt-3 text-sm font-semibold text-stadium-text">{mod.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-stadium-muted">{mod.description}</p>
-                <span className="mt-auto pt-3 font-mono text-[10px] uppercase tracking-wider text-stadium-muted/80">
-                  Not implemented yet
-                </span>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+      {/* Grounded Innings Summaries (Phase 6 G2) */}
+      <div className="mt-8">
+        <InningsSummaryPanel summaries={mergedSummaries} loading={summariesLoading} />
+      </div>
     </div>
   );
 }

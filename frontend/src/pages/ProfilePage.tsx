@@ -54,11 +54,12 @@ export function ProfilePage() {
         </dl>
 
         <div className="mt-6 rounded-2xl border border-stadium-border bg-stadium-bg/50 p-4 text-xs text-stadium-muted">
-          Over predictions, live leaderboard standings, and AI-moderated fan chat are live on the{' '}
+          Over predictions, live leaderboard standings, AI-moderated fan chat, async AI commentary,
+          Ask the Match Q&amp;A, and innings summaries are all live on the{' '}
           <Link to="/" className="font-semibold text-stadium-volt hover:underline">
             Live Match Centre
           </Link>
-          . Grounded match Q&amp;A and AI commentary arrive in Phase 6.
+          .
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">

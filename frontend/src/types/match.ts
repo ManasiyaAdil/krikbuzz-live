@@ -306,10 +306,50 @@ export interface WsChatMessage {
   };
 }
 
+export interface AskMatchResponse {
+  answer: string;
+  source?: 'gemini_intent_db_facts' | 'deterministic_db_facts' | 'refused';
+  cycleNumber?: number | null;
+}
+
+export interface InningsSummaryItem {
+  id: string;
+  inningsId: string;
+  matchCycleId: string;
+  cycleNumber: number;
+  inningsNumber: number;
+  battingTeamName: string;
+  bowlingTeamName: string;
+  totalRuns: number;
+  wickets: number;
+  overs: string;
+  highlights: [string, string, string];
+  source: 'ai' | 'fallback';
+  model: string | null;
+  generatedAt: string;
+}
+
+export interface WsCommentaryUpdatedMessage {
+  type: 'commentary_updated';
+  matchId: string;
+  ballSeq: number;
+  commentary: string;
+  source: 'ai' | 'fallback';
+  model?: string | null;
+}
+
+export interface WsInningsSummaryMessage {
+  type: 'innings_summary';
+  matchId: string;
+  summary: InningsSummaryItem;
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsReplayCompleteMessage
   | WsErrorMessage
   | WsPredictionWindowMessage
   | WsLeaderboardUpdatedMessage
-  | WsChatMessage;
+  | WsChatMessage
+  | WsCommentaryUpdatedMessage
+  | WsInningsSummaryMessage;
