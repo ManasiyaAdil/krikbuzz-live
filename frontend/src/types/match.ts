@@ -280,9 +280,36 @@ export interface WsLeaderboardUpdatedMessage {
   updatedAt: string;
 }
 
+export interface ChatMessageItem {
+  id: string;
+  matchId: string;
+  userId: string;
+  name: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatHistoryResponse {
+  messages: ChatMessageItem[];
+  nextCursor: string | null;
+}
+
+export interface WsChatMessage {
+  type: 'chat';
+  matchId: string;
+  message: {
+    id: string;
+    userId: string;
+    name: string;
+    text: string;
+    createdAt: string;
+  };
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsReplayCompleteMessage
   | WsErrorMessage
   | WsPredictionWindowMessage
-  | WsLeaderboardUpdatedMessage;
+  | WsLeaderboardUpdatedMessage
+  | WsChatMessage;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type {
   BallItem,
+  ChatMessageItem,
   LeaderboardEntry,
   MatchScorecard,
   MatchSummary,
@@ -12,6 +13,7 @@ import type {
 } from '../types/match';
 
 const MAX_CLIENT_BALL_HISTORY = 150;
+const MAX_CLIENT_CHAT_HISTORY = 120;
 const BASE_RECONNECT_MS = 1000;
 const MAX_RECONNECT_MS = 15_000;
 
@@ -33,6 +35,18 @@ function mergeOrderedBalls(prev: BallItem[], incoming: BallItem[]): BallItem[] {
     : sorted;
 }
 
+function mergeChatMessages(prev: ChatMessageItem[], incoming: ChatMessageItem[]): ChatMessageItem[] {
+  const byId = new Map<string, ChatMessageItem>();
+  for (const m of prev) byId.set(m.id, m);
+  for (const m of incoming) byId.set(m.id, m);
+  const sorted = Array.from(byId.values()).sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+  );
+  return sorted.length > MAX_CLIENT_CHAT_HISTORY
+    ? sorted.slice(sorted.length - MAX_CLIENT_CHAT_HISTORY)
+    : sorted;
+}
+
 export interface UseMatchWebSocketResult {
   match: MatchSummary | null;
   balls: BallItem[];
@@ -40,6 +54,8 @@ export interface UseMatchWebSocketResult {
   predictionWindow: PredictionWindowInfo | null;
   liveLeaderboard: LeaderboardEntry[] | null;
   leaderboardVersion: number;
+  liveChatMessages: ChatMessageItem[];
+  chatReconnectVersion: number;
   connectionState: WsConnectionState;
   lastSeq: number;
   lastEventAt: Date | null;
@@ -48,6 +64,7 @@ export interface UseMatchWebSocketResult {
   flashKind: 'four' | 'six' | 'wicket' | null;
   refreshNow: () => void;
   setPredictionWindow: (window: PredictionWindowInfo) => void;
+  addApprovedChatMessage: (msg: ChatMessageItem) => void;
 }
 
 export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
@@ -57,6 +74,8 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
   const [predictionWindow, setPredictionWindowState] = useState<PredictionWindowInfo | null>(null);
   const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[] | null>(null);
   const [leaderboardVersion, setLeaderboardVersion] = useState<number>(0);
+  const [liveChatMessages, setLiveChatMessages] = useState<ChatMessageItem[]>([]);
+  const [chatReconnectVersion, setChatReconnectVersion] = useState<number>(0);
   const [connectionState, setConnectionState] = useState<WsConnectionState>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'connecting'
   );
@@ -301,6 +320,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
             void refreshScorecardQuietly();
             setLeaderboardVersion((v) => v + 1);
           }
+          setChatReconnectVersion((v) => v + 1);
           return;
         }
 
@@ -314,6 +334,14 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
           // Non-ball event: NEVER touches ball sequence cursor or dedup state.
           // Do NOT trigger a REST re-fetch here so a stale REST response can never overwrite this live push.
           setLiveLeaderboard(payload.leaderboard);
+          return;
+        }
+
+        if (payload.type === 'chat') {
+          // Non-ball event: NEVER touches ball sequence cursor or dedup state.
+          setLiveChatMessages((prev) =>
+            mergeChatMessages(prev, [{ ...payload.message, matchId: payload.matchId }])
+          );
           return;
         }
 
@@ -465,6 +493,10 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     setPredictionWindowState(nextWindow);
   }, []);
 
+  const addApprovedChatMessage = useCallback((msg: ChatMessageItem) => {
+    setLiveChatMessages((prev) => mergeChatMessages(prev, [msg]));
+  }, []);
+
   return {
     match,
     balls,
@@ -472,6 +504,8 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     predictionWindow,
     liveLeaderboard,
     leaderboardVersion,
+    liveChatMessages,
+    chatReconnectVersion,
     connectionState,
     lastSeq,
     lastEventAt,
@@ -479,6 +513,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     error,
     flashKind,
     refreshNow,
-    setPredictionWindow
+    setPredictionWindow,
+    addApprovedChatMessage
   };
 }

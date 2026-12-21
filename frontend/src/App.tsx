@@ -45,7 +45,7 @@ export function App() {
             Krikbuzz Live · Simulated cricket match centre. Scores and teams are fictional for
             demonstration.
           </p>
-          <p className="font-mono text-[11px]">Phase 4 Predictions & Leaderboard Build</p>
+          <p className="font-mono text-[11px]">Phase 5 Fan Chat & Moderation Build</p>
         </div>
       </footer>
     </div>

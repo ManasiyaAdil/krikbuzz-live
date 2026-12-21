@@ -6,12 +6,12 @@ import {
   BarChart3,
   Bot,
   Loader2,
-  MessageSquare,
   RefreshCw,
   ShieldCheck,
   Wifi,
   WifiOff
 } from 'lucide-react';
+import { ChatPanel } from '../components/ChatPanel';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { api } from '../lib/api';
 import type {
+  ChatMessageItem,
   LeaderboardEntry,
   PredictionItem,
   PredictionWindowInfo,
@@ -29,12 +30,6 @@ import type {
 const DEMO_MATCH_ID = 'demo';
 
 const UPCOMING_MODULES = [
-  {
-    title: 'Fan Chat & Moderation',
-    phase: 'Phase 5',
-    description: 'Real-time chat with 5 msg/10s rate limit and AI abuse blocking (HTTP 422).',
-    icon: MessageSquare
-  },
   {
     title: 'Ask the Match (AI)',
     phase: 'Phase 6',
@@ -77,6 +72,8 @@ export function HomePage() {
     predictionWindow: wsPredictionWindow,
     liveLeaderboard,
     leaderboardVersion,
+    liveChatMessages,
+    chatReconnectVersion,
     connectionState,
     lastSeq,
     lastEventAt,
@@ -84,7 +81,8 @@ export function HomePage() {
     error,
     flashKind,
     refreshNow,
-    setPredictionWindow
+    setPredictionWindow,
+    addApprovedChatMessage
   } = useMatchWebSocket(DEMO_MATCH_ID);
 
   const [windowInfo, setWindowInfo] = useState<PredictionWindowInfo | null>(null);
@@ -96,6 +94,9 @@ export function HomePage() {
   const [lbCycleNumber, setLbCycleNumber] = useState<number | null>(null);
   const [lbLoading, setLbLoading] = useState(true);
   const [lbError, setLbError] = useState<string | null>(null);
+  const [chatHistory, setChatHistory] = useState<ChatMessageItem[]>([]);
+  const [chatLoading, setChatLoading] = useState(true);
+  const [chatHistoryError, setChatHistoryError] = useState<string | null>(null);
 
   const loadPredictionState = useCallback(async () => {
     try {
@@ -152,21 +153,83 @@ export function HomePage() {
     void loadLeaderboard(lbScope);
   }, [loadLeaderboard, lbScope, leaderboardVersion]);
 
-  // Apply live WS prediction window updates immediately.
+  // Apply live WS prediction window updates immediately and refresh personal prediction lock states.
   useEffect(() => {
     if (wsPredictionWindow) {
       setWindowInfo(wsPredictionWindow);
+      if (token) {
+        api
+          .getMyPredictions(DEMO_MATCH_ID, token)
+          .then((mine) => {
+            setMyPredictions(mine.predictions);
+            setMyTotalPoints(mine.totalPoints);
+          })
+          .catch(() => {
+            // Keep last known personal history if transient error occurs.
+          });
+      }
     }
-  }, [wsPredictionWindow]);
+  }, [wsPredictionWindow, token]);
 
-  // Apply live WS cumulative leaderboard pushes immediately (when viewing All Cycles).
+  // Apply live WS cumulative leaderboard pushes immediately (when viewing All Cycles)
+  // and refresh personal prediction history so settled results/points update without page reload.
   useEffect(() => {
-    if (lbScope === 'all' && liveLeaderboard !== null) {
+    if (liveLeaderboard === null) return;
+    if (lbScope === 'all') {
       setLbEntries(liveLeaderboard);
       setLbError(null);
       setLbLoading(false);
     }
-  }, [liveLeaderboard, lbScope]);
+    if (token) {
+      api
+        .getMyPredictions(DEMO_MATCH_ID, token)
+        .then((mine) => {
+          setMyPredictions(mine.predictions);
+          setMyTotalPoints(mine.totalPoints);
+        })
+        .catch(() => {
+          // Keep last known personal history if transient error occurs.
+        });
+    }
+  }, [liveLeaderboard, lbScope, token]);
+
+  // Fetch initial chat history and re-sync on reconnect (merging by ID so newer WS messages are NEVER overwritten!).
+  useEffect(() => {
+    let active = true;
+    api
+      .getChatHistory(DEMO_MATCH_ID, 50)
+      .then((res) => {
+        if (!active) return;
+        setChatHistory((prev) => {
+          const byId = new Map<string, ChatMessageItem>();
+          for (const m of prev) byId.set(m.id, m);
+          for (const m of res.messages) byId.set(m.id, m);
+          return Array.from(byId.values()).sort(
+            (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+          );
+        });
+        setChatHistoryError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setChatHistoryError(err instanceof Error ? err.message : 'Network error');
+      })
+      .finally(() => {
+        if (active) setChatLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [chatReconnectVersion]);
+
+  const mergedChatMessages = (() => {
+    const byId = new Map<string, ChatMessageItem>();
+    for (const m of chatHistory) byId.set(m.id, m);
+    for (const m of liveChatMessages) byId.set(m.id, m);
+    return Array.from(byId.values())
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
+      .slice(-120);
+  })();
 
   const connBadge = getConnectionBadge(connectionState);
 
@@ -564,16 +627,31 @@ export function HomePage() {
         </section>
       </div>
 
-      {/* Upcoming Modules (Honest Phase 5–6 Status) */}
+      {/* Live Fan Chat (Phase 5) */}
+      <div className="mt-8">
+        <ChatPanel
+          matchId={DEMO_MATCH_ID}
+          messages={mergedChatMessages}
+          loading={chatLoading}
+          historyError={chatHistoryError}
+          connectionState={connectionState}
+          isAuthenticated={isAuthenticated}
+          token={token}
+          currentUserId={user?.id ?? null}
+          onApprovedMessage={addApprovedChatMessage}
+        />
+      </div>
+
+      {/* Upcoming Modules (Honest Phase 6 Status) */}
       <section aria-labelledby="roadmap-heading" className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="roadmap-heading" className="font-display text-xl font-bold text-stadium-text">
             Upcoming Modules
           </h2>
-          <span className="text-xs text-stadium-muted">Scheduled in Phases 5–6</span>
+          <span className="text-xs text-stadium-muted">Scheduled in Phase 6</span>
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {UPCOMING_MODULES.map((mod) => {
             const Icon = mod.icon;
             return (

@@ -7,6 +7,8 @@ import type {
 } from '../types/auth';
 import type {
   BallItem,
+  ChatHistoryResponse,
+  ChatMessageItem,
   LeaderboardResponse,
   MatchScorecard,
   MatchSummary,
@@ -154,5 +156,23 @@ export const api = {
   getLeaderboard: (matchId: string, scope: 'all' | 'current' = 'all') =>
     request<LeaderboardResponse>(
       `/api/matches/${encodeURIComponent(matchId)}/leaderboard?cycle=${scope}`
+    ),
+
+  getChatHistory: (matchId: string, limit = 50, before?: string) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (before) qs.set('before', before);
+    return request<ChatHistoryResponse>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat?${qs.toString()}`
+    );
+  },
+
+  sendChatMessage: (matchId: string, token: string, text: string) =>
+    request<{ message: ChatMessageItem }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text })
+      }
     )
 };
