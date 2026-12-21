@@ -78,6 +78,9 @@ describe.skipIf(!isIsolatedTestDb)(
         providerName: 'mock',
         modelName: 'mock-integration',
         isConfigured: () => true,
+        generateBallCommentary: async () => ({ commentary: 'mock ball', source: 'mock' }),
+        classifyMatchQuestion: async () => ({ intent: 'unsupported', source: 'mock' }),
+        generateInningsSummary: async () => ({ highlights: ['a', 'b', 'c'], source: 'mock' }),
         moderateChatMessage: async (text) => {
           if (text.toLowerCase().includes('abusive-token')) {
             return { allowed: false, category: 'harassment', reason: 'Mock block', source: 'mock' };

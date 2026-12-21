@@ -71,3 +71,15 @@
 ## ADR-018: In-Memory Rolling Rate Limiter Behind `ChatRateLimiter` Interface
 - **Decision:** Use `InMemorySlidingWindowRateLimiter` for single-instance Phases 5–7 instead of holding a PostgreSQL lock across external Gemini API calls.
 - **Why:** True sliding window prevents fixed-window boundary bursts without adding DB contention to the ball simulator; behind `ChatRateLimiter`, Redis sorted sets (`ZSET`) can replace it cleanly in Phase 8 for multi-instance consistency.
+
+## ADR-019: Hybrid Grounded Q&A (Allowlisted Intent + Deterministic DB Rendering)
+- **Decision:** Use Gemini only to classify natural-language question intent into an allowlisted enum (`ASK_INTENTS`) and render every numeric cricket answer deterministically from cycle-isolated PostgreSQL snapshots (`MatchFactsService`).
+- **Why:** Eliminates LLM hallucination of scores, players, wickets, and SQL, guarantees exact accuracy across ties/extras/cycles, and keeps Q&A operational via deterministic fallback during Gemini outages.
+
+## ADR-020: Semantic Boundary Validation & Daily Commentary Request Budget
+- **Decision:** Validate meaning (not only numeric whitelists) in both `validateBallCommentary()` and `validateInningsHighlights()`, cap commentary calls with `AI_COMMENTARY_MAX_REQUESTS_PER_DAY` (default `500`), and guard with a `3`-failure/`30s` circuit breaker.
+- **Why:** Live browser QA caught a real `gemini-3.5-flash-lite` cross-stat hallucination (`8 sixes` in a `38`-run knock) that bypassed a naive numeric whitelist, and continuous 2s polling would otherwise generate ~43,200 calls/day.
+
+## ADR-021: Move Away from Retired `gemini-2.0-flash` to `gemini-3.5-flash-lite`
+- **Decision:** Configure `GEMINI_MODEL=gemini-3.5-flash-lite` across `.env.example`, `backend/.env`, and code default.
+- **Why:** Official `ai.google.dev` docs confirm `gemini-2.0-flash` was shut down on June 1, 2026 and `gemini-2.5-flash` deprecated/auto-routed as of December 1, 2026.

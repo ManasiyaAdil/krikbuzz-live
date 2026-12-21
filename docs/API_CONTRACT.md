@@ -1,4 +1,4 @@
-# API & WebSocket Contract — Krikbuzz Live (Through Phase 5)
+# API & WebSocket Contract — Krikbuzz Live (Through Phase 6)
 
 ## Health, Auth & Match Endpoints (Unchanged from Phases 1–3)
 - `GET /api/health` → `200 {"status":"ok"}`
@@ -72,9 +72,30 @@
 - Auth: Public
 - Returns approved messages only, strictly scoped to `:id`, ordered oldest → newest within each page, with cursor pagination (`nextCursor` or `null`). Never exposes `email`, `passwordHash`, tokens, or private moderation metadata.
 
+## Ask the Match, Innings Summaries & AI Metrics (Phase 6)
+
+### 1. Ask the Match (Mandatory)
+- `POST /api/matches/:id/ask`
+- Auth: Public (rolling rate limit: `10` requests / `30s` per IP → `429` + `Retry-After`)
+- Request body: `{"question":"Who is the top scorer?"}` (normalized, `2..300` chars)
+- Response (`200`):
+```json
+{"answer":"The top scorer in Cycle #16, Innings 2 is Rohan Deshmukh with 18 runs off 15 balls (2 fours, 0 sixes, SR 120.0).","source":"deterministic_db_facts","cycleNumber":16}
+```
+- Preserves exact mandated `{"answer":"..."}` contract. Unsupported, prompt-injection, or secret-extraction questions return `200` with safe refusal `"I don't have enough recorded match data to answer that question accurately."` (`source: "refused"`).
+- Errors: `400` invalid question, `404` unknown match, `429` rate limited.
+
+### 2. Innings Summaries (Supporting — G2)
+- `GET /api/matches/:id/summaries` → `200 {"summaries":[{id,inningsId,matchCycleId,cycleNumber,inningsNumber,battingTeamName,bowlingTeamName,totalRuns,wickets,overs,highlights:[h1,h2,h3],source:"ai"|"fallback",model,generatedAt}]}`
+
+### 3. Commentary Metrics (Supporting)
+- `GET /api/matches/:id/ai-metrics` → `200 {"commentary":{enabled,queueDepth,inFlight,circuitState,consecutiveFailures,requestsToday,dailyBudget,aiAccepted,validationRejected,fallbackUsed}}`
+
 ## WebSocket Protocol (`/ws?matchId=demo&since=0`)
 - Ball events unchanged: `{"type":"ball","seq":<int>,...}`
-- Non-ball events (NO `seq` field, no private predictions or emails):
+- Non-ball events (NO top-level `seq` field, never advance ball replay cursor):
   - `{"type":"prediction_window","matchId":"demo","window":{...},"updatedAt":"..."}`
   - `{"type":"leaderboard_updated","matchId":"demo","leaderboard":[...],"updatedAt":"..."}`
   - `{"type":"chat","matchId":"demo","message":{"id":"...","userId":"...","name":"Fan","text":"Great shot!","createdAt":"..."}}`
+  - `{"type":"commentary_updated","matchId":"demo","ballSeq":123,"commentary":"...","source":"ai"|"fallback","model":"..."}`
+  - `{"type":"innings_summary","matchId":"demo","summary":{...}}`

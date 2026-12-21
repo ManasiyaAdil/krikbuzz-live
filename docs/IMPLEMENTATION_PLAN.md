@@ -26,8 +26,13 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - `POST /api/matches/:id/chat` (`201`/`400`/`401`/`404`/`422`/`429` + `Retry-After`/`503`) & cursor-paginated `GET /api/matches/:id/chat`
   - Non-ball WS `chat` event (no `seq`, match-isolated, approved only) + XSS-safe `ChatPanel` UI
   - 63/63 backend tests + 10/10 frontend tests + 50-client steady baseline (`max 10ms` fan-out / `551ms` commit-to-client) + 50-client slow-AI (`1500ms`) chat regression test (`max 14ms` fan-out / `865ms` commit-to-client, `0` over `1s`) + real desktop/mobile browser QA (catching & fixing stale `YOUR PREDICTIONS` UI bug and `/profile` copy)
-  - *Honest blocker:* Live Gemini API verification remains **unverified** until `GEMINI_API_KEY` is added to `backend/.env`.
-- [ ] **Phase 6: AI commentary, grounded Q&A & innings summary**
+  - *Live Gemini verification completed in Phase 6 (8/8 real `gemini-3.5-flash-lite` moderation cases verified: normal praise, rivalry, strong criticism, Hinglish safe, EN abuse, Hinglish abuse, obfuscated deterministic `0ms`, prompt injection).*
+- [x] **Phase 6: AI commentary, grounded Q&A & innings summary**
+  - Additive Prisma migration (`CommentaryStatus` + metadata on `balls` & `innings_summaries`) deployed to `public` & `krikbuzz_test`
+  - Extended `GeminiAiProvider` with per-task concurrency semaphores (`moderation`, `commentary`, `ask`, `summary`) & `8000ms` timeout
+  - `CommentaryService` (async queue, circuit breaker, budget, recovery, idempotent WS `commentary_updated`), `MatchFactsService`, `AskService` (`POST /api/matches/:id/ask`), `InningsSummaryService` (`GET /api/matches/:id/summaries`, WS `innings_summary`), semantic `grounding.ts` validator
+  - Frontend `AskMatchPanel`, `InningsSummaryPanel`, in-place WS `commentary_updated` handler & honest `AI Commentary` / `Deterministic fallback` badges
+  - 72/72 backend tests + 12/12 frontend tests (**84/84 total**), real Gemini E2E (`6/6` accepted), 50-client slow-AI commentary+chat load test (`1500/1500`, `wsFanout max 15ms`, `simulator over3000ms: 0`), real desktop/mobile Gemini browser QA (catching & fixing live `8 sixes` hallucination and `"1 runs"` grammar bug!)
 - [ ] **Phase 7: Complete UI/UX & accessibility polish**
 - [ ] **Phase 8: Redis pub/sub multi-instance scaling & bonus features**
 - [ ] **Phase 9: Security audit, 50-client WS benchmark, contract testing & deployment**

@@ -37,3 +37,11 @@ Honest record of where AI assisted development, how code was reviewed/verified, 
 - **How generated code was verified:** `tsc --noEmit`, 63/63 backend tests (isolated `krikbuzz_test` schema), 10/10 frontend tests, production builds, 50-client steady baseline (`max 10ms` fan-out), 50-client slow-AI (`1500ms`) non-blocking test (`max 14ms` fan-out), and real desktop/mobile browser QA (recording saved).
 - **Honest live-AI status:** `GEMINI_API_KEY` is currently empty in `backend/.env`, so genuine live Gemini moderation calls remain **unverified**; automated tests explicitly use `source: 'mock'` providers.
 - **Where deterministic logic was preferred over AI:** Input normalization/length validation, rolling 5-per-10s rate limiting, high-confidence severe abuse/threat/obfuscated blocking, prompt-injection defense-in-depth fallback, strict Zod schema parsing, fail-closed `503` gating, plain-text React XSS defense, and WS room broadcasting.
+
+## Phase 6
+- **Where AI assisted:** Extended `GeminiAiProvider` with per-task concurrency semaphores (`moderation`, `commentary`, `ask`, `summary`), built `CommentaryService`, `MatchFactsService`, `AskService`, `InningsSummaryService`, semantic `grounding.ts` validator, `AskMatchPanel`, `InningsSummaryPanel`, automated tests, load test integration, and docs.
+- **Real Gemini verification (`gemini-3.5-flash-lite`):**
+  - Phase 5 moderation: **8/8** cases verified (7 live Gemini `1.0s–2.7s`, 1 deterministic obfuscated block `0ms`; 1 transient `10s` timeout retried cleanly).
+  - Phase 6 E2E: **6/6** accepted (`six`, `wide`, `wicket`, `four` commentary, 3-highlight summary, natural-language Q&A + safe refusals).
+  - Browser QA caught 1 real live hallucination (`"38 runs off 8 balls, hitting 8 sixes"`) and 1 grammar glitch (`"1 runs."`) — both fixed with semantic validation and regression unit tests.
+- **Where deterministic logic was preferred over AI:** All cricket math, SQL facts querying, numerical rendering of `Ask the Match` answers, semantic grounding checks, prompt-injection/secret refusals, queue/circuit-breaker/budget controls, and idempotent DB persistence.

@@ -83,6 +83,9 @@ function makeChatTestApp(options?: {
     providerName: 'mock',
     modelName: 'mock-moderator',
     isConfigured: () => true,
+    generateBallCommentary: async () => ({ commentary: 'mock ball', source: 'mock' }),
+    classifyMatchQuestion: async () => ({ intent: 'unsupported', source: 'mock' }),
+    generateInningsSummary: async () => ({ highlights: ['a', 'b', 'c'], source: 'mock' }),
     moderateChatMessage: vi.fn(async (text: string): Promise<ModerationDecision> => {
       aiCalls.push(text);
       if (options?.aiBehavior) return options.aiBehavior(text);

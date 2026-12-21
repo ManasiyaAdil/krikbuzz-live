@@ -176,6 +176,14 @@ function mockHomeMatchResponses() {
         })
       });
     }
+    if (url.includes('/api/matches/demo/summaries')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ summaries: [] })
+      });
+    }
     if (url.includes('/api/matches/demo/chat')) {
       return Promise.resolve({
         ok: true,
@@ -395,6 +403,32 @@ describe('Krikbuzz Live Frontend (Phase 3 WebSocket)', () => {
     expect(screen.getByText('33')).toBeInTheDocument();
     // Unauthenticated prediction card prompts login cleanly
     expect(screen.getByText(/Log in to Predict/i)).toBeInTheDocument();
+
+    // Non-ball commentary_updated updates seq #2 IN PLACE (no duplicate rows) and never lets late fallback overwrite AI!
+    act(() => {
+      ws.emitMessage({
+        type: 'commentary_updated',
+        matchId: 'demo',
+        ballSeq: 2,
+        commentary: 'Verified AI line: Aarav Kulkarni smashed a six off Sahil Gokhale!',
+        source: 'ai',
+        model: 'gemini-3.5-flash-lite'
+      });
+    });
+    expect(await screen.findByText(/Verified AI line: Aarav Kulkarni smashed a six/i)).toBeInTheDocument();
+    expect(screen.getByText('AI Commentary')).toBeInTheDocument();
+
+    act(() => {
+      ws.emitMessage({
+        type: 'commentary_updated',
+        matchId: 'demo',
+        ballSeq: 2,
+        commentary: 'Late fallback must NOT overwrite verified AI',
+        source: 'fallback'
+      });
+    });
+    expect(screen.queryByText(/Late fallback must NOT overwrite/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Verified AI line: Aarav Kulkarni smashed a six/i)).toBeInTheDocument();
   });
 
   it('shows inline error state when initial match fetch fails', async () => {

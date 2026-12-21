@@ -1,9 +1,9 @@
-# Walkthrough Guide — Krikbuzz Live (Through Phase 5)
+# Walkthrough Guide — Krikbuzz Live (Through Phase 6)
 
-## Key Phase 5 Files
-1. **`backend/src/ai/provider.ts`**: Reusable `AiProvider` interface, Zod `moderationResultSchema`, and `AiProviderUnavailableError`.
-2. **`backend/src/ai/deterministic-moderation.ts`**: NFKC + zero-width normalization, high-confidence EN/HI/Hinglish/obfuscated abuse check, and prompt-injection detector.
-3. **`backend/src/ai/gemini.provider.ts`**: Official `@google/genai` `3.12.0` provider (`gemini-3.5-flash-lite`), lazy ESM import, structured JSON output, timeout/retry/semaphore, fail-closed errors.
-4. **`backend/src/chat/rate-limiter.ts`**: True rolling 5-per-10s sliding-window limiter behind Redis-ready `ChatRateLimiter`.
-5. **`backend/src/services/chat.service.ts` & `repositories/chat.repository.ts`**: 9-step moderation pipeline, approved-only DB persistence, match-isolated cursor pagination.
-6. **`frontend/src/components/ChatPanel.tsx` & `hooks/useMatchWebSocket.ts`**: XSS-safe plain-text chat UI (`422` clear, `429`/`503` text preservation), non-ball `chat` WS merge/dedup by ID.
+## Key Phase 6 Files
+1. **`backend/src/ai/gemini.provider.ts`**: Official `@google/genai` `3.12.0` (`gemini-3.5-flash-lite`) with separate per-task concurrency limits (`moderation`, `commentary`, `ask`, `summary`).
+2. **`backend/src/ai/grounding.ts`**: Semantic fact validators rejecting invented shot zones, crowds, speeds, contradictory wickets/extras, `"1 runs"`, and mathematically impossible boundary claims (`N sixes` × 6 > runs).
+3. **`backend/src/services/commentary.service.ts`**: Async queue, exponential backoff, circuit breaker, daily budget, recovery, and idempotent WS `commentary_updated` (`ballSeq`, no `seq`).
+4. **`backend/src/services/facts.service.ts` & `ask.service.ts`**: Cycle-isolated PostgreSQL match facts engine + exact `POST /api/matches/:id/ask` with prompt-injection/secret refusals.
+5. **`backend/src/services/summary.service.ts`**: Async 3-highlight grounded `InningsSummary` generator (G2) with WS `innings_summary` event and startup recovery.
+6. **`frontend/src/components/AskMatchPanel.tsx` & `InningsSummaryPanel.tsx`**: Accessible Q&A card with suggested chips/refusals/retry and 3-highlight summary viewer.

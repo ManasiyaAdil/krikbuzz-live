@@ -20,8 +20,12 @@
 - `FRONTEND_URL` (exact deployed frontend HTTPS URL)
 - `CORS_ORIGINS` (exact allowed origin(s), comma-separated)
 - `AI_PROVIDER=gemini`
-- `GEMINI_API_KEY` (required in production for approved fan chat — fail-closed `503` if unset)
+- `GEMINI_API_KEY` (required in production for approved fan chat, AI commentary, Q&A intent, and innings summaries)
 - `GEMINI_MODEL=gemini-3.5-flash-lite`
+- `AI_COMMENTARY_ENABLED=true`
+- `AI_COMMENTARY_MAX_REQUESTS_PER_DAY=500` (tune according to API tier/budget)
+- `AI_COMMENTARY_CONCURRENCY=2`
+- `AI_COMMENTARY_MAX_QUEUE=60`
 - `LOG_LEVEL=info`
 
 ### Frontend

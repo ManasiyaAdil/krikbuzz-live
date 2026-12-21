@@ -12,6 +12,7 @@ import { PrismaChatRepository } from '../../backend/src/repositories/chat.reposi
 import { PrismaMatchRepository } from '../../backend/src/repositories/match.repository';
 import { PrismaPredictionRepository } from '../../backend/src/repositories/prediction.repository';
 import { ChatService } from '../../backend/src/services/chat.service';
+import { CommentaryService } from '../../backend/src/services/commentary.service';
 import { MatchService } from '../../backend/src/services/match.service';
 import { PredictionService } from '../../backend/src/services/prediction.service';
 import { MatchWebSocketHub } from '../../backend/src/ws/hub';
@@ -153,6 +154,9 @@ async function main() {
             providerName: 'mock-slow',
             modelName: 'mock-slow',
             isConfigured: () => true,
+            generateBallCommentary: async () => ({ commentary: 'mock ball', source: 'mock' }),
+            classifyMatchQuestion: async () => ({ intent: 'unsupported', source: 'mock' }),
+            generateInningsSummary: async () => ({ highlights: ['a', 'b', 'c'], source: 'mock' }),
             moderateChatMessage: async () => {
               const t0 = Date.now();
               await new Promise((r) => setTimeout(r, chatSlowMs));
@@ -164,6 +168,32 @@ async function main() {
           logger
         })
       : null;
+
+  const commentaryService =
+    chatSlowMs > 0
+      ? new CommentaryService({
+          prisma,
+          aiProvider: {
+            providerName: 'mock-slow',
+            modelName: 'mock-slow',
+            isConfigured: () => true,
+            moderateChatMessage: async () => ({ allowed: true, category: 'safe', reason: 'ok', source: 'mock' }),
+            classifyMatchQuestion: async () => ({ intent: 'unsupported', source: 'mock' }),
+            generateInningsSummary: async () => ({ highlights: ['a', 'b', 'c'], source: 'mock' }),
+            generateBallCommentary: async (f) => {
+              await new Promise((r) => setTimeout(r, chatSlowMs));
+              return { commentary: `${f.bowlerName} bowls to ${f.batterName}, ${f.totalRuns} runs.`, source: 'mock' as const, model: 'mock-slow' };
+            }
+          },
+          eventPublisher: eventBus,
+          realtimePublisher: hub,
+          logger,
+          maxConcurrent: 2,
+          maxQueueSize: 40,
+          dailyBudget: 100
+        })
+      : null;
+  commentaryService?.startLifecycleListener();
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
@@ -362,6 +392,7 @@ async function main() {
 
   // Stop simulator & clear chat timers; wait briefly for final delivery fan-out to arrive.
   shuttingDown = true;
+  commentaryService?.stop();
   for (const t of chatTimers) clearTimeout(t);
   await simulator.stop();
   await new Promise((r) => setTimeout(r, chatSlowMs > 0 ? chatSlowMs + 1000 : 1500));
@@ -467,7 +498,8 @@ async function main() {
               : 0,
             chatDeliveryAvgMs: chatLatenciesMs.length
               ? Math.round(chatLatenciesMs.reduce((a, b) => a + b, 0) / chatLatenciesMs.length)
-              : 0
+              : 0,
+            commentaryMetrics: commentaryService?.getMetrics() ?? null
           }
         : null
   };
