@@ -1,4 +1,5 @@
 import type { ExtraType, InningsStatus, MatchStatus, WicketType } from '@prisma/client';
+import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
 
 export interface WsScoreboardSnapshot {
   status: MatchStatus;
@@ -79,7 +80,30 @@ export interface WsErrorMessage {
   error: string;
 }
 
-export type WsServerMessage = WsBallMessage | WsStatusMessage | WsErrorMessage;
+/**
+ * Non-ball realtime events (intentionally carry NO `seq` field so they never interfere
+ * with ball replay cursors or deduplication).
+ */
+export interface WsPredictionWindowMessage {
+  type: 'prediction_window';
+  matchId: string;
+  window: PredictionWindowInfo;
+  updatedAt: string;
+}
+
+export interface WsLeaderboardUpdatedMessage {
+  type: 'leaderboard_updated';
+  matchId: string;
+  leaderboard: RankedLeaderboardEntry[];
+  updatedAt: string;
+}
+
+export type WsServerMessage =
+  | WsBallMessage
+  | WsStatusMessage
+  | WsErrorMessage
+  | WsPredictionWindowMessage
+  | WsLeaderboardUpdatedMessage;
 
 export interface ParsedUpgradeParams {
   matchId: string;

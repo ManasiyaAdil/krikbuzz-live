@@ -10,11 +10,13 @@ import { notFoundMiddleware } from './middleware/not-found.middleware';
 import { createAuthRateLimiter } from './middleware/rate-limit.middleware';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
 import { PrismaMatchRepository } from './repositories/match.repository';
+import { PrismaPredictionRepository } from './repositories/prediction.repository';
 import { getPrismaClient } from './repositories/prisma';
 import { PrismaUserRepository, type UserRepository } from './repositories/user.repository';
 import { createApiRouter } from './routes';
 import { AuthService } from './services/auth.service';
 import { MatchService } from './services/match.service';
+import { PredictionService } from './services/prediction.service';
 import { TokenService } from './services/token.service';
 
 export interface AppDependencies {
@@ -22,6 +24,7 @@ export interface AppDependencies {
   logger?: Logger;
   userRepository?: UserRepository;
   matchService?: MatchService;
+  predictionService?: PredictionService;
   eventPublisher?: MatchEventPublisher;
   bcryptRounds?: number;
   disableRateLimit?: boolean;
@@ -30,7 +33,8 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Express {
   const { env } = deps;
   const logger = deps.logger ?? createLogger(env.LOG_LEVEL);
-  const prisma = deps.userRepository && deps.matchService ? null : getPrismaClient();
+  const needsPrisma = !deps.userRepository || !deps.matchService || !deps.predictionService;
+  const prisma = needsPrisma ? getPrismaClient() : null;
   const userRepository = deps.userRepository ?? new PrismaUserRepository(prisma!);
   const eventPublisher = deps.eventPublisher ?? new InProcessMatchEventBus();
   const matchService =
@@ -39,6 +43,14 @@ export function createApp(deps: AppDependencies): Express {
       matchRepository: new PrismaMatchRepository(prisma!),
       eventPublisher
     });
+  const predictionService =
+    deps.predictionService ??
+    new PredictionService(
+      new PrismaPredictionRepository(prisma!),
+      eventPublisher,
+      null,
+      logger
+    );
   const tokenService = new TokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const authService = new AuthService(userRepository, tokenService, deps.bcryptRounds);
   const authenticate = createAuthenticateMiddleware(tokenService, userRepository);
@@ -51,14 +63,12 @@ export function createApp(deps: AppDependencies): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Security headers
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' }
     })
   );
 
-  // Restricted CORS allowlist
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -99,7 +109,13 @@ export function createApp(deps: AppDependencies): Express {
 
   app.use(
     '/api',
-    createApiRouter({ authService, matchService, authenticate, authRateLimiter })
+    createApiRouter({
+      authService,
+      matchService,
+      predictionService,
+      authenticate,
+      authRateLimiter
+    })
   );
 
   app.use(notFoundMiddleware);

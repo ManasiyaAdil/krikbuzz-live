@@ -59,6 +59,7 @@ enum PredictionStatus {
   pending
   locked
   settled
+  voided
 }
 
 enum CommentarySource {
@@ -272,8 +273,9 @@ model Prediction {
   inningsNumber Int              @map("innings_number")
   overNumber    Int              @map("over_number")
   bucket        PredictionBucket
-  status        PredictionStatus @default(pending)
-  actualRuns    Int?             @map("actual_runs")
+  status        PredictionStatus  @default(pending)
+  actualRuns    Int?              @map("actual_runs")
+  actualBucket  PredictionBucket? @map("actual_bucket")
   points        Int?
   lockedAt      DateTime?        @map("locked_at")
   settledAt     DateTime?        @map("settled_at")

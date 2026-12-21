@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { Logger } from '../config/logger';
 import type { BallCommittedEvent, MatchEventPublisher } from '../cricket/events';
 import type { BallDTO, PrismaMatchRepository } from '../repositories/match.repository';
+import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
 import { parseUpgradeRequest, type WsBallMessage } from './protocol';
 import { InProcessWsBroadcastTransport, type WsBroadcastTransport } from './publisher';
 
@@ -36,6 +37,7 @@ interface MatchRoom {
   matchId: string;
   clients: Set<ClientSession>;
   lastSeenSeq: number;
+  lastEventAt: number;
   reconciling: boolean;
 }
 
@@ -173,7 +175,7 @@ export class MatchWebSocketHub {
     this.transport = options.transport ?? new InProcessWsBroadcastTransport();
     this.allowedOrigins = new Set(options.allowedOrigins);
     this.heartbeatMs = options.heartbeatMs ?? 15_000;
-    this.reconcileIntervalMs = options.reconcileIntervalMs ?? 10_000;
+    this.reconcileIntervalMs = options.reconcileIntervalMs ?? 4_000;
     this.maxConnections = options.maxConnections ?? 500;
     this.maxConnectionsPerIp = options.maxConnectionsPerIp ?? 100;
     this.maxBufferedBytes = options.maxBufferedBytes ?? 1024 * 1024;
@@ -226,6 +228,40 @@ export class MatchWebSocketHub {
    */
   publishBallMessage(message: WsBallMessage): void {
     void this.transport.publishBall(message);
+  }
+
+  /**
+   * Broadcasts non-ball prediction window updates (no fake ball `seq`, no private user data).
+   */
+  publishPredictionWindow(window: PredictionWindowInfo): void {
+    this.broadcastNonBall(window.matchId, {
+      type: 'prediction_window',
+      matchId: window.matchId,
+      window,
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  /**
+   * Broadcasts non-ball public leaderboard updates (no fake ball `seq`, no emails/private data).
+   */
+  publishLeaderboardUpdated(matchId: string, leaderboard: RankedLeaderboardEntry[]): void {
+    this.broadcastNonBall(matchId, {
+      type: 'leaderboard_updated',
+      matchId,
+      leaderboard,
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  private broadcastNonBall(matchId: string, payload: unknown): void {
+    const room = this.rooms.get(matchId);
+    if (!room || room.clients.size === 0) return;
+    const serialized = JSON.stringify(payload);
+    for (const session of Array.from(room.clients)) {
+      if (this.isClosed(session)) continue;
+      this.sendSerialized(session, serialized);
+    }
   }
 
   getStats(): {
@@ -310,6 +346,7 @@ export class MatchWebSocketHub {
         matchId,
         clients: new Set(),
         lastSeenSeq: 0,
+        lastEventAt: 0,
         reconciling: false
       };
       this.rooms.set(matchId, room);
@@ -544,6 +581,7 @@ export class MatchWebSocketHub {
     if (message.seq > room.lastSeenSeq) {
       room.lastSeenSeq = message.seq;
     }
+    room.lastEventAt = Date.now();
 
     // Serialize ONCE per committed delivery across all live clients in the room.
     const broadcastMessage: WsBallMessage = {
@@ -585,6 +623,8 @@ export class MatchWebSocketHub {
   private async reconcileActiveRooms(): Promise<void> {
     for (const room of Array.from(this.rooms.values())) {
       if (room.reconciling || room.clients.size === 0) continue;
+      // Skip DB cursor query when a live event arrived recently (< 3s) to eliminate unnecessary queries.
+      if (room.lastEventAt > 0 && Date.now() - room.lastEventAt < 3_000) continue;
       room.reconciling = true;
       try {
         // Single lightweight cursor query per active room (NOT per client).

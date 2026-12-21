@@ -833,6 +833,20 @@ export class PrismaMatchRepository {
         const events: DomainMatchEvent[] = [];
 
         if (transition.isFirstBallOfOver) {
+          // Atomically lock any pending predictions for this over inside the same row-locked transaction.
+          await tx.prediction.updateMany({
+            where: {
+              matchCycleId: cycle.id,
+              inningsNumber: innings.inningsNumber,
+              overNumber: transition.overNumber,
+              status: 'pending'
+            },
+            data: {
+              status: 'locked',
+              lockedAt: new Date()
+            }
+          });
+
           events.push({
             type: 'over_started',
             matchId: match.id,

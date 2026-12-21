@@ -29,7 +29,7 @@ export const envSchema = z.object({
   WS_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(10000).default(500),
   WS_MAX_CONNECTIONS_PER_IP: z.coerce.number().int().min(1).max(2000).default(100),
   WS_MAX_BUFFERED_BYTES: z.coerce.number().int().min(1024).max(16 * 1024 * 1024).default(1024 * 1024),
-  WS_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(10000),
+  WS_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(4000),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(15 * 60 * 1000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30)

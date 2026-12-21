@@ -6,32 +6,33 @@ import { createLogger } from './config/logger';
 import { InProcessMatchEventBus } from './cricket/events';
 import { MatchSimulatorScheduler } from './cricket/simulator';
 import { PrismaMatchRepository } from './repositories/match.repository';
+import { PrismaPredictionRepository } from './repositories/prediction.repository';
 import { disconnectPrisma, getPrismaClient } from './repositories/prisma';
 import { MatchService } from './services/match.service';
+import { PredictionService } from './services/prediction.service';
 import { MatchWebSocketHub } from './ws/hub';
 
-function bootstrap(): void {
+async function bootstrap(): Promise<void> {
   const env = getEnv();
   const logger = createLogger(env.LOG_LEVEL);
 
   if (!env.DATABASE_URL) {
     logger.warn(
-      'DATABASE_URL is not configured. Health endpoint will work, but database routes, simulator, and WebSocket hub are disabled until PostgreSQL is configured.'
+      'DATABASE_URL is not configured. Health endpoint will work, but database routes, simulator, predictions, and WebSocket hub are disabled until PostgreSQL is configured.'
     );
   }
 
   const eventPublisher = new InProcessMatchEventBus();
   const prisma = env.DATABASE_URL ? getPrismaClient() : null;
   const matchRepository = prisma ? new PrismaMatchRepository(prisma) : null;
+  const predictionRepository = prisma ? new PrismaPredictionRepository(prisma) : null;
+
   const matchService = matchRepository
     ? new MatchService({
         matchRepository,
         eventPublisher
       })
     : undefined;
-
-  const app = createApp({ env, logger, matchService, eventPublisher });
-  const server = http.createServer(app);
 
   let wsHub: MatchWebSocketHub | null = null;
   if (matchRepository) {
@@ -46,7 +47,23 @@ function bootstrap(): void {
       maxConnectionsPerIp: env.WS_MAX_CONNECTIONS_PER_IP,
       maxBufferedBytes: env.WS_MAX_BUFFERED_BYTES
     });
+  }
+
+  const predictionService = predictionRepository
+    ? new PredictionService(predictionRepository, eventPublisher, wsHub, logger)
+    : undefined;
+
+  const app = createApp({ env, logger, matchService, predictionService, eventPublisher });
+  const server = http.createServer(app);
+
+  if (wsHub) {
     wsHub.attach(server);
+  }
+
+  if (predictionService) {
+    predictionService.startLifecycleListener();
+    // Durable crash recovery: settle any completed-over predictions stranded before last restart.
+    await predictionService.recoverPendingSettlements(env.DEMO_MATCH_ID);
   }
 
   let simulator: MatchSimulatorScheduler | null = null;
@@ -66,6 +83,7 @@ function bootstrap(): void {
       corsOrigins: env.corsOriginsList,
       databaseConfigured: Boolean(env.DATABASE_URL),
       websocketEnabled: Boolean(wsHub),
+      predictionsEnabled: Boolean(predictionService),
       simulatorEnabled: Boolean(simulator),
       demoMatchId: env.DEMO_MATCH_ID,
       ballIntervalMs: env.BALL_INTERVAL_MS,
@@ -92,11 +110,12 @@ function bootstrap(): void {
         if (simulator) {
           await simulator.stop();
         }
+        predictionService?.stopLifecycleListener();
         if (wsHub) {
           await wsHub.close();
         }
         await disconnectPrisma();
-        logger.info('HTTP server, simulator, WebSocket hub, and database closed cleanly');
+        logger.info('HTTP server, simulator, predictions, WebSocket hub, and database closed cleanly');
         process.exit(0);
       } catch (error) {
         logger.error('Error during shutdown cleanup', {
@@ -111,4 +130,4 @@ function bootstrap(): void {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-bootstrap();
+void bootstrap();
