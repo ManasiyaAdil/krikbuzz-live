@@ -1,0 +1,36 @@
+# Deployment Guide — Krikbuzz Live
+
+## Competition Timeline
+- **Submission deadline:** 26 December 2026, 11:59 PM IST
+- **Minimum uptime requirement:** Until 31 January 2027
+
+## Recommended Production Topology
+- **Frontend:** Vercel (static SPA build from `frontend/dist`)
+- **Backend:** Always-on Node.js host (Railway, Render paid always-on instance, or VPS) — **do not** use serverless functions for Phase 2+ continuous simulation or persistent WebSockets
+- **Database:** Hosted persistent PostgreSQL (Neon, Supabase Postgres, Railway Postgres, or Render Postgres)
+- **Redis (Phase 8):** Managed Redis if running multiple WebSocket instances
+
+## Required Production Environment Variables
+### Backend
+- `NODE_ENV=production`
+- `PORT` (provided by host)
+- `DATABASE_URL` (PostgreSQL connection string with TLS if required by host)
+- `JWT_SECRET` (strong random 48+ byte hex string — **not** placeholder)
+- `JWT_EXPIRES_IN=7d`
+- `FRONTEND_URL` (exact deployed frontend HTTPS URL)
+- `CORS_ORIGINS` (exact allowed origin(s), comma-separated)
+- `LOG_LEVEL=info`
+
+### Frontend
+- `VITE_API_URL` (exact deployed backend HTTPS URL)
+- `VITE_WS_URL` (exact deployed backend WSS URL, e.g. `wss://api.example.com/ws`)
+
+## Post-Deployment Smoke Checks (Phase 1)
+1. `GET https://<backend>/api/health` returns HTTP `200` `{"status":"ok"}`.
+2. `POST https://<backend>/api/auth/signup` creates a `fan` account (never `admin`).
+3. `POST https://<backend>/api/auth/login` returns a valid JWT and user object without `passwordHash`.
+4. `GET https://<backend>/api/admin/status` returns `401` unauthenticated, `403` for a fan token, and `200` for an admin token.
+5. Verify CORS allows the deployed frontend origin and rejects unknown origins.
+6. Confirm no secrets are exposed in frontend bundle or Git history.
+
+*(Do not purchase any paid hosting services without explicit approval.)*
