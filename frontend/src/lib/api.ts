@@ -5,7 +5,17 @@ import type {
   AuthUser,
   HealthResponse
 } from '../types/auth';
-import type { BallItem, MatchScorecard, MatchSummary, SimulateResponse } from '../types/match';
+import type {
+  BallItem,
+  LeaderboardResponse,
+  MatchScorecard,
+  MatchSummary,
+  MyPredictionsResponse,
+  PredictionBucket,
+  PredictionItem,
+  PredictionWindowInfo,
+  SimulateResponse
+} from '../types/match';
 
 const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ??
@@ -112,5 +122,37 @@ export const api = {
     request<SimulateResponse>(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
-    })
+    }),
+
+  getPredictionWindow: (matchId: string) =>
+    request<{ window: PredictionWindowInfo }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions/window`
+    ),
+
+  placePrediction: (
+    matchId: string,
+    token: string,
+    input: { innings: number; over: number; bucket: PredictionBucket; expectedCycleNumber?: number }
+  ) =>
+    request<{ prediction: PredictionItem; window: PredictionWindowInfo }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(input)
+      }
+    ),
+
+  getMyPredictions: (matchId: string, token: string) =>
+    request<MyPredictionsResponse>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions/me`,
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    ),
+
+  getLeaderboard: (matchId: string, scope: 'all' | 'current' = 'all') =>
+    request<LeaderboardResponse>(
+      `/api/matches/${encodeURIComponent(matchId)}/leaderboard?cycle=${scope}`
+    )
 };

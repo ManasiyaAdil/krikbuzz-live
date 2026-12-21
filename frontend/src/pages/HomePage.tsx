@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -8,32 +9,26 @@ import {
   MessageSquare,
   RefreshCw,
   ShieldCheck,
-  Target,
-  Trophy,
   Wifi,
   WifiOff
 } from 'lucide-react';
+import { LeaderboardPanel } from '../components/LeaderboardPanel';
+import { PredictionPanel } from '../components/PredictionPanel';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
-import type { WsConnectionState } from '../types/match';
+import { api } from '../lib/api';
+import type {
+  LeaderboardEntry,
+  PredictionItem,
+  PredictionWindowInfo,
+  WsConnectionState
+} from '../types/match';
 
 const DEMO_MATCH_ID = 'demo';
 
 const UPCOMING_MODULES = [
-  {
-    title: 'Over Predictions',
-    phase: 'Phase 4',
-    description: 'Pick 0-5, 6-10, or 11+ before each over starts with atomic 10/3/0 scoring.',
-    icon: Target
-  },
-  {
-    title: 'Live Leaderboard',
-    phase: 'Phase 4',
-    description: 'Ranked fan totals with deterministic tie-breaking after settled overs.',
-    icon: Trophy
-  },
   {
     title: 'Fan Chat & Moderation',
     phase: 'Phase 5',
@@ -74,19 +69,104 @@ function getConnectionBadge(state: WsConnectionState): {
 }
 
 export function HomePage() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, token, isAuthenticated } = useAuth();
   const {
     match,
     balls,
     scorecard,
+    predictionWindow: wsPredictionWindow,
+    liveLeaderboard,
+    leaderboardVersion,
     connectionState,
     lastSeq,
     lastEventAt,
     loading,
     error,
     flashKind,
-    refreshNow
+    refreshNow,
+    setPredictionWindow
   } = useMatchWebSocket(DEMO_MATCH_ID);
+
+  const [windowInfo, setWindowInfo] = useState<PredictionWindowInfo | null>(null);
+  const [windowLoading, setWindowLoading] = useState(true);
+  const [myPredictions, setMyPredictions] = useState<PredictionItem[]>([]);
+  const [myTotalPoints, setMyTotalPoints] = useState(0);
+  const [lbScope, setLbScope] = useState<'all' | 'current'>('all');
+  const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
+  const [lbCycleNumber, setLbCycleNumber] = useState<number | null>(null);
+  const [lbLoading, setLbLoading] = useState(true);
+  const [lbError, setLbError] = useState<string | null>(null);
+
+  const loadPredictionState = useCallback(async () => {
+    try {
+      const winRes = await api.getPredictionWindow(DEMO_MATCH_ID);
+      setWindowInfo(winRes.window);
+      setPredictionWindow(winRes.window);
+    } catch {
+      // Retain last known window state.
+    } finally {
+      setWindowLoading(false);
+    }
+
+    if (token) {
+      try {
+        const mine = await api.getMyPredictions(DEMO_MATCH_ID, token);
+        setMyPredictions(mine.predictions);
+        setMyTotalPoints(mine.totalPoints);
+      } catch {
+        // Ignore transient errors.
+      }
+    } else {
+      setMyPredictions([]);
+      setMyTotalPoints(0);
+    }
+  }, [setPredictionWindow, token]);
+
+  const loadLeaderboard = useCallback(
+    async (scope: 'all' | 'current') => {
+      try {
+        const res = await api.getLeaderboard(DEMO_MATCH_ID, scope);
+        // Never let a stale REST snapshot overwrite a fresher live WS push when viewing All Cycles.
+        setLbEntries((prev) =>
+          scope === 'all' && liveLeaderboard !== null && prev === liveLeaderboard
+            ? prev
+            : res.leaderboard
+        );
+        setLbCycleNumber(res.cycleNumber);
+        setLbError(null);
+      } catch (err) {
+        setLbError(err instanceof Error ? err.message : 'Unable to fetch leaderboard.');
+      } finally {
+        setLbLoading(false);
+      }
+    },
+    [liveLeaderboard]
+  );
+
+  // Sync initial prediction window, personal predictions, and leaderboard.
+  useEffect(() => {
+    void loadPredictionState();
+  }, [loadPredictionState, leaderboardVersion]);
+
+  useEffect(() => {
+    void loadLeaderboard(lbScope);
+  }, [loadLeaderboard, lbScope, leaderboardVersion]);
+
+  // Apply live WS prediction window updates immediately.
+  useEffect(() => {
+    if (wsPredictionWindow) {
+      setWindowInfo(wsPredictionWindow);
+    }
+  }, [wsPredictionWindow]);
+
+  // Apply live WS cumulative leaderboard pushes immediately (when viewing All Cycles).
+  useEffect(() => {
+    if (lbScope === 'all' && liveLeaderboard !== null) {
+      setLbEntries(liveLeaderboard);
+      setLbError(null);
+      setLbLoading(false);
+    }
+  }, [liveLeaderboard, lbScope]);
 
   const connBadge = getConnectionBadge(connectionState);
 
@@ -381,6 +461,42 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Predictions & Live Leaderboard (Phase 4) */}
+      <div className="mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+        <PredictionPanel
+          matchId={DEMO_MATCH_ID}
+          windowInfo={windowInfo}
+          myPredictions={myPredictions}
+          totalPoints={myTotalPoints}
+          isAuthenticated={isAuthenticated}
+          token={token}
+          loading={windowLoading}
+          onSubmitted={(prediction, nextWindow) => {
+            setMyPredictions((prev) => [prediction, ...prev.filter((p) => p.id !== prediction.id)]);
+            setWindowInfo(nextWindow);
+            setPredictionWindow(nextWindow);
+          }}
+          onRefreshState={() => {
+            void loadPredictionState();
+            void loadLeaderboard(lbScope);
+          }}
+        />
+
+        <LeaderboardPanel
+          entries={lbEntries}
+          scope={lbScope}
+          cycleNumber={lbCycleNumber ?? match?.currentCycle?.cycleNumber ?? null}
+          currentUserId={user?.id ?? null}
+          loading={lbLoading}
+          error={lbError}
+          onScopeChange={(scope) => {
+            setLbScope(scope);
+            setLbLoading(true);
+          }}
+          onRetry={() => void loadLeaderboard(lbScope)}
+        />
+      </div>
+
       {/* Main Content: Detailed Scorecard + Ball-by-ball Feed */}
       <div className="mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_0.95fr]">
         <ScorecardPanel
@@ -448,13 +564,13 @@ export function HomePage() {
         </section>
       </div>
 
-      {/* Upcoming Modules (Honest Phase 4–6 Status) */}
+      {/* Upcoming Modules (Honest Phase 5–6 Status) */}
       <section aria-labelledby="roadmap-heading" className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="roadmap-heading" className="font-display text-xl font-bold text-stadium-text">
             Upcoming Modules
           </h2>
-          <span className="text-xs text-stadium-muted">Scheduled in Phases 4–6</span>
+          <span className="text-xs text-stadium-muted">Scheduled in Phases 5–6</span>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

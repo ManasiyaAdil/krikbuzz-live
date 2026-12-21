@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type {
   BallItem,
+  LeaderboardEntry,
   MatchScorecard,
   MatchSummary,
+  PredictionWindowInfo,
   WsBallMessage,
   WsConnectionState,
   WsServerMessage
@@ -35,6 +37,9 @@ export interface UseMatchWebSocketResult {
   match: MatchSummary | null;
   balls: BallItem[];
   scorecard: MatchScorecard | null;
+  predictionWindow: PredictionWindowInfo | null;
+  liveLeaderboard: LeaderboardEntry[] | null;
+  leaderboardVersion: number;
   connectionState: WsConnectionState;
   lastSeq: number;
   lastEventAt: Date | null;
@@ -42,12 +47,16 @@ export interface UseMatchWebSocketResult {
   error: string | null;
   flashKind: 'four' | 'six' | 'wicket' | null;
   refreshNow: () => void;
+  setPredictionWindow: (window: PredictionWindowInfo) => void;
 }
 
 export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [balls, setBalls] = useState<BallItem[]>([]);
   const [scorecard, setScorecard] = useState<MatchScorecard | null>(null);
+  const [predictionWindow, setPredictionWindowState] = useState<PredictionWindowInfo | null>(null);
+  const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[] | null>(null);
+  const [leaderboardVersion, setLeaderboardVersion] = useState<number>(0);
   const [connectionState, setConnectionState] = useState<WsConnectionState>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'connecting'
   );
@@ -290,7 +299,21 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
           setConnectionState('live');
           if (payload.replayedCount > 0) {
             void refreshScorecardQuietly();
+            setLeaderboardVersion((v) => v + 1);
           }
+          return;
+        }
+
+        if (payload.type === 'prediction_window') {
+          // Non-ball event: NEVER touches ball sequence cursor or dedup state.
+          setPredictionWindowState(payload.window);
+          return;
+        }
+
+        if (payload.type === 'leaderboard_updated') {
+          // Non-ball event: NEVER touches ball sequence cursor or dedup state.
+          // Do NOT trigger a REST re-fetch here so a stale REST response can never overwrite this live push.
+          setLiveLeaderboard(payload.leaderboard);
           return;
         }
 
@@ -438,16 +461,24 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     }
   }, [connectSocket, loadInitialAndConnect, match, reconcileGapViaHttp]);
 
+  const setPredictionWindow = useCallback((nextWindow: PredictionWindowInfo) => {
+    setPredictionWindowState(nextWindow);
+  }, []);
+
   return {
     match,
     balls,
     scorecard,
+    predictionWindow,
+    liveLeaderboard,
+    leaderboardVersion,
     connectionState,
     lastSeq,
     lastEventAt,
     loading,
     error,
     flashKind,
-    refreshNow
+    refreshNow,
+    setPredictionWindow
   };
 }

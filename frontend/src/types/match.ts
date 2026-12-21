@@ -210,4 +210,79 @@ export interface WsErrorMessage {
   error: string;
 }
 
-export type WsServerMessage = WsBallMessage | WsReplayCompleteMessage | WsErrorMessage;
+export type PredictionBucket = '0-5' | '6-10' | '11+';
+export type PredictionStatus = 'pending' | 'locked' | 'settled' | 'voided';
+
+export interface PredictionWindowInfo {
+  matchId: string;
+  matchCycleId: string;
+  cycleNumber: number;
+  currentInnings: number;
+  currentOver: number;
+  currentOverLocked: boolean;
+  oversPerInnings: number;
+  eligibleInnings: number | null;
+  eligibleOver: number | null;
+  isOpen: boolean;
+  lockReason: string | null;
+}
+
+export interface PredictionItem {
+  id: string;
+  matchId: string;
+  matchCycleId: string;
+  cycleNumber: number;
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  status: PredictionStatus;
+  actualRuns: number | null;
+  actualBucket: PredictionBucket | null;
+  points: number | null;
+  createdAt: string;
+  lockedAt: string | null;
+  settledAt: string | null;
+}
+
+export interface MyPredictionsResponse {
+  predictions: PredictionItem[];
+  totalPoints: number;
+  correctCount: number;
+  settledCount: number;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  totalPoints: number;
+  correctCount: number;
+  settledCount: number;
+}
+
+export interface LeaderboardResponse {
+  scope: 'all' | 'current';
+  cycleNumber: number | null;
+  leaderboard: LeaderboardEntry[];
+}
+
+export interface WsPredictionWindowMessage {
+  type: 'prediction_window';
+  matchId: string;
+  window: PredictionWindowInfo;
+  updatedAt: string;
+}
+
+export interface WsLeaderboardUpdatedMessage {
+  type: 'leaderboard_updated';
+  matchId: string;
+  leaderboard: LeaderboardEntry[];
+  updatedAt: string;
+}
+
+export type WsServerMessage =
+  | WsBallMessage
+  | WsReplayCompleteMessage
+  | WsErrorMessage
+  | WsPredictionWindowMessage
+  | WsLeaderboardUpdatedMessage;
