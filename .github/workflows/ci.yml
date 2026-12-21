@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - name: Install workspace dependencies
         run: npm ci
+      - name: Secret scan (redacted)
+        run: node scripts/check-secrets.cjs
       - name: Validate Prisma schema and generate client
         run: |
           npm run db:validate

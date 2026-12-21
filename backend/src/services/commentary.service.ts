@@ -1,5 +1,5 @@
 import { CommentarySource, CommentaryStatus, type PrismaClient } from '@prisma/client';
-import { validateBallCommentary } from '../ai/grounding';
+import { validateBallCommentary, validateBatchedCommentary } from '../ai/grounding';
 import type { AiProvider, BallCommentaryFacts } from '../ai/provider';
 import type { Logger } from '../config/logger';
 import type { BallCommittedEvent, MatchEventPublisher } from '../cricket/events';
@@ -37,6 +37,8 @@ export interface CommentaryServiceOptions {
   maxConcurrent?: number;
   maxQueueSize?: number;
   dailyBudget?: number;
+  batchSize?: number;
+  batchWaitMs?: number;
   circuitFailureThreshold?: number;
   circuitCooldownMs?: number;
 }
@@ -76,14 +78,19 @@ export class CommentaryService {
   private readonly maxConcurrent: number;
   private readonly maxQueueSize: number;
   private readonly dailyBudget: number;
+  private readonly batchSize: number;
+  private readonly batchWaitMs: number;
   private readonly circuitFailureThreshold: number;
   private readonly circuitCooldownMs: number;
+  private batchTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly opts: CommentaryServiceOptions) {
     this.enabled = opts.enabled ?? true;
     this.maxConcurrent = opts.maxConcurrent ?? 2;
     this.maxQueueSize = opts.maxQueueSize ?? 60;
     this.dailyBudget = opts.dailyBudget ?? 500;
+    this.batchSize = Math.max(1, opts.batchSize ?? 1);
+    this.batchWaitMs = Math.max(250, opts.batchWaitMs ?? 4000);
     this.circuitFailureThreshold = opts.circuitFailureThreshold ?? 3;
     this.circuitCooldownMs = opts.circuitCooldownMs ?? 30_000;
   }
@@ -101,6 +108,10 @@ export class CommentaryService {
 
   stop(): void {
     this.stopping = true;
+    if (this.batchTimer) {
+      clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
     this.unsubscribe?.();
     this.unsubscribe = null;
   }
@@ -255,6 +266,31 @@ export class CommentaryService {
   }
 
   private drain(): void {
+    if (this.stopping || this.queue.length === 0) return;
+
+    const useBatch =
+      this.batchSize > 1 && typeof this.opts.aiProvider.generateBatchedBallCommentary === 'function';
+
+    if (useBatch) {
+      if (this.inFlight >= this.maxConcurrent) return;
+      if (this.queue.length < this.batchSize) {
+        if (!this.batchTimer) {
+          this.batchTimer = setTimeout(() => {
+            this.batchTimer = null;
+            this.flushBatch();
+          }, this.batchWaitMs);
+          this.batchTimer.unref?.();
+        }
+        return;
+      }
+      if (this.batchTimer) {
+        clearTimeout(this.batchTimer);
+        this.batchTimer = null;
+      }
+      this.flushBatch();
+      return;
+    }
+
     while (!this.stopping && this.inFlight < this.maxConcurrent && this.queue.length > 0) {
       const job = this.queue.shift()!;
       this.inFlight += 1;
@@ -263,6 +299,101 @@ export class CommentaryService {
         this.queuedBallIds.delete(job.ballId);
         this.drain();
       });
+    }
+  }
+
+  private flushBatch(): void {
+    if (this.stopping || this.inFlight >= this.maxConcurrent || this.queue.length === 0) return;
+    const jobs = this.queue.splice(0, this.batchSize);
+    if (jobs.length === 1) {
+      const only = jobs[0]!;
+      this.inFlight += 1;
+      void this.processJob(only).finally(() => {
+        this.inFlight -= 1;
+        this.queuedBallIds.delete(only.ballId);
+        this.drain();
+      });
+      return;
+    }
+
+    this.inFlight += 1;
+    void this.processBatch(jobs).finally(() => {
+      this.inFlight -= 1;
+      for (const j of jobs) this.queuedBallIds.delete(j.ballId);
+      this.drain();
+    });
+  }
+
+  private async processBatch(jobs: QueuedCommentaryJob[]): Promise<void> {
+    if (!this.canCallAi() || !this.opts.aiProvider.generateBatchedBallCommentary) {
+      const reason = this.fallbackReason();
+      await Promise.all(jobs.map((j) => this.persistFallback(j, reason)));
+      return;
+    }
+
+    this.requestsToday += 1;
+    for (const j of jobs) j.attempts += 1;
+
+    try {
+      const batchRes = await this.opts.aiProvider.generateBatchedBallCommentary(
+        jobs.map((j) => j.facts)
+      );
+      this.consecutiveFailures = 0;
+      const checked = validateBatchedCommentary(
+        batchRes.items,
+        jobs.map((j) => j.facts)
+      );
+      const jobBySeq = new Map(jobs.map((j) => [j.facts.seq, j]));
+
+      for (const acc of checked.accepted) {
+        const job = jobBySeq.get(acc.seq);
+        if (!job) continue;
+        const persisted = await this.opts.prisma.ball.updateMany({
+          where: {
+            id: job.ballId,
+            NOT: {
+              commentarySource: CommentarySource.ai,
+              commentaryStatus: CommentaryStatus.completed
+            }
+          },
+          data: {
+            commentary: acc.commentary,
+            commentarySource: CommentarySource.ai,
+            commentaryStatus: CommentaryStatus.completed,
+            commentaryModel: batchRes.model ?? this.opts.aiProvider.modelName,
+            commentaryGeneratedAt: new Date(),
+            commentaryAttempts: job.attempts,
+            commentaryError: null
+          }
+        });
+        if (persisted.count > 0) {
+          this.aiAccepted += 1;
+          this.opts.realtimePublisher?.publishCommentaryUpdated({
+            matchId: job.matchId,
+            ballSeq: job.facts.seq,
+            commentary: acc.commentary,
+            source: 'ai',
+            model: batchRes.model ?? this.opts.aiProvider.modelName
+          });
+        }
+      }
+
+      for (const rej of checked.rejected) {
+        const job = jobBySeq.get(rej.seq);
+        if (!job) continue;
+        this.validationRejected += 1;
+        await this.persistFallback(job, `batch_rejected:${rej.reason}`);
+      }
+    } catch (error) {
+      this.consecutiveFailures += 1;
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : 'AI_ERROR';
+      if (this.consecutiveFailures >= this.circuitFailureThreshold) {
+        this.circuitOpenUntil = Date.now() + this.circuitCooldownMs;
+      }
+      await Promise.all(jobs.map((j) => this.persistFallback(j, code)));
     }
   }
 

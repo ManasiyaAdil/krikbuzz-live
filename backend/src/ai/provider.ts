@@ -52,8 +52,24 @@ export const commentaryOutputSchema = z.object({
   commentary: z.string().trim().min(5).max(160)
 });
 
+export const batchedCommentaryOutputSchema = z.object({
+  items: z.array(
+    z.object({
+      seq: z.number().int().positive(),
+      commentary: z.string().trim().min(5).max(160)
+    })
+  )
+});
+
 export interface BallCommentaryResult {
   commentary: string;
+  source: 'gemini' | 'mock';
+  model?: string;
+  latencyMs?: number;
+}
+
+export interface BatchedCommentaryResult {
+  items: Array<{ seq: number; commentary: string }>;
   source: 'gemini' | 'mock';
   model?: string;
   latencyMs?: number;
@@ -149,6 +165,9 @@ export interface AiProvider {
   isConfigured(): boolean;
   moderateChatMessage(normalizedText: string): Promise<ModerationDecision>;
   generateBallCommentary(facts: BallCommentaryFacts): Promise<BallCommentaryResult>;
+  generateBatchedBallCommentary?(
+    batch: BallCommentaryFacts[]
+  ): Promise<BatchedCommentaryResult>;
   classifyMatchQuestion(question: string): Promise<QuestionClassificationResult>;
   generateInningsSummary(facts: InningsSummaryFacts): Promise<InningsSummaryResult>;
 }

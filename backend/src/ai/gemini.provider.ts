@@ -1,6 +1,7 @@
 import {
   AiProviderUnavailableError,
   ASK_INTENTS,
+  batchedCommentaryOutputSchema,
   commentaryOutputSchema,
   inningsSummaryOutputSchema,
   MODERATION_CATEGORIES,
@@ -9,6 +10,7 @@ import {
   type AiProvider,
   type BallCommentaryFacts,
   type BallCommentaryResult,
+  type BatchedCommentaryResult,
   type InningsSummaryFacts,
   type InningsSummaryResult,
   type ModerationDecision,
@@ -96,6 +98,26 @@ const COMMENTARY_JSON_SCHEMA = {
     commentary: { type: 'string' }
   },
   required: ['commentary'],
+  additionalProperties: false
+};
+
+const COMMENTARY_BATCH_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          seq: { type: 'integer' },
+          commentary: { type: 'string' }
+        },
+        required: ['seq', 'commentary'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['items'],
   additionalProperties: false
 };
 
@@ -348,6 +370,46 @@ export class GeminiAiProvider implements AiProvider {
 
     return {
       commentary: parsed.data.commentary,
+      source: 'gemini',
+      model: this.modelName,
+      latencyMs
+    };
+  }
+
+  /**
+   * Micro-batched commentary generation cuts API request count by N× (e.g., 6x with batchSize=6)
+   * while returning strictly per-seq commentary validated independently for zero cross-ball leakage.
+   */
+  async generateBatchedBallCommentary(
+    batch: BallCommentaryFacts[]
+  ): Promise<BatchedCommentaryResult> {
+    const batchInstruction = [
+      COMMENTARY_SYSTEM_INSTRUCTION,
+      'You receive a JSON array of balls. Return EXACTLY one item per input ball matching its exact `seq`.',
+      'Never mix facts between different seq entries. Respond strictly with JSON: {"items":[{"seq":number,"commentary":string}]}.'
+    ].join(' ');
+
+    const { json, latencyMs } = await this.callJson({
+      task: 'commentary',
+      systemInstruction: batchInstruction,
+      prompt: `Balls JSON:\n${JSON.stringify(batch)}`,
+      schema: COMMENTARY_BATCH_JSON_SCHEMA,
+      maxOutputTokens: Math.min(1200, 95 * batch.length),
+      maxConcurrent: 2,
+      maxRetries: 1,
+      timeoutMs: 9000
+    });
+
+    const parsed = batchedCommentaryOutputSchema.safeParse(json);
+    if (!parsed.success) {
+      throw new AiProviderUnavailableError(
+        'Batched commentary provider returned an unexpected schema.',
+        'AI_INVALID_SCHEMA'
+      );
+    }
+
+    return {
+      items: parsed.data.items,
       source: 'gemini',
       model: this.modelName,
       latencyMs

@@ -115,6 +115,8 @@ export function createMatchRouter(
 
   router.get(
     '/:id/ai-metrics',
+    authenticate,
+    requireRole('admin'),
     validate({ params: matchIdParamsSchema }),
     askController.getCommentaryMetrics
   );

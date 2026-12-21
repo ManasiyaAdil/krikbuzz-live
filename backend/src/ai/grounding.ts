@@ -315,7 +315,83 @@ export function validateInningsHighlights(
         }
       }
     }
+
+    // Batting / bowling cross-attribution check (when distinct players hold each title)
+    if (
+      facts.topScorer &&
+      facts.topWicketTaker &&
+      facts.topScorer.name.toLowerCase() !== facts.topWicketTaker.name.toLowerCase()
+    ) {
+      const hLower = h.toLowerCase();
+      if (
+        hLower.includes(facts.topWicketTaker.name.toLowerCase()) &&
+        /\btop[- ]?scor|\bhighest[- ]?scor|\bscored\b/i.test(hLower) &&
+        !hLower.includes(facts.topScorer.name.toLowerCase())
+      ) {
+        return { valid: false, reason: 'Bowling/batting attribution swap detected' };
+      }
+      if (
+        hLower.includes(facts.topScorer.name.toLowerCase()) &&
+        /\btook\s+\d+\s+wicket|\btop\s+bowler|\bhighest\s+wicket/i.test(hLower) &&
+        !hLower.includes(facts.topWicketTaker.name.toLowerCase())
+      ) {
+        return { valid: false, reason: 'Batting/bowling attribution swap detected' };
+      }
+    }
+
+    // Wicket sanity cap
+    const wicketClaims = h.matchAll(/(\d+)\s+wickets?\b/gi);
+    for (const wm of wicketClaims) {
+      if (Number(wm[1]) > 10) {
+        return { valid: false, reason: `Impossible wicket count "${wm[1]}" (>10)` };
+      }
+    }
   }
 
   return { valid: true };
+}
+
+/**
+ * Validates a micro-batched commentary response strictly per ball sequence.
+ * Rejects duplicate seqs, foreign seqs (cross-ball leakage), and any item failing
+ * single-ball semantic validation.
+ */
+export function validateBatchedCommentary(
+  items: Array<{ seq: number; commentary: string }>,
+  factsBatch: BallCommentaryFacts[]
+): {
+  accepted: Array<{ seq: number; commentary: string }>;
+  rejected: Array<{ seq: number; reason: string }>;
+} {
+  const bySeq = new Map(factsBatch.map((f) => [f.seq, f]));
+  const seen = new Set<number>();
+  const accepted: Array<{ seq: number; commentary: string }> = [];
+  const rejected: Array<{ seq: number; reason: string }> = [];
+
+  for (const item of items) {
+    if (!bySeq.has(item.seq)) {
+      rejected.push({ seq: item.seq, reason: 'Unknown or foreign seq in batch response' });
+      continue;
+    }
+    if (seen.has(item.seq)) {
+      rejected.push({ seq: item.seq, reason: 'Duplicate seq in batch response' });
+      continue;
+    }
+    seen.add(item.seq);
+    const facts = bySeq.get(item.seq)!;
+    const check = validateBallCommentary(item.commentary, facts);
+    if (check.valid) {
+      accepted.push({ seq: item.seq, commentary: item.commentary.trim() });
+    } else {
+      rejected.push({ seq: item.seq, reason: check.reason ?? 'Validation failed' });
+    }
+  }
+
+  for (const f of factsBatch) {
+    if (!seen.has(f.seq)) {
+      rejected.push({ seq: f.seq, reason: 'Missing from batch response' });
+    }
+  }
+
+  return { accepted, rejected };
 }

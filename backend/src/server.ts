@@ -87,7 +87,9 @@ async function bootstrap(): Promise<void> {
         enabled: env.AI_COMMENTARY_ENABLED,
         maxConcurrent: env.AI_COMMENTARY_CONCURRENCY,
         maxQueueSize: env.AI_COMMENTARY_MAX_QUEUE,
-        dailyBudget: env.AI_COMMENTARY_MAX_REQUESTS_PER_DAY
+        dailyBudget: env.AI_COMMENTARY_MAX_REQUESTS_PER_DAY,
+        batchSize: env.AI_COMMENTARY_BATCH_SIZE,
+        batchWaitMs: env.AI_COMMENTARY_BATCH_WAIT_MS
       })
     : undefined;
 
