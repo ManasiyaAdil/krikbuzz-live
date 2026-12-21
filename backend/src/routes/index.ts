@@ -1,8 +1,11 @@
 import { Router, type RequestHandler } from 'express';
+import type { AskService } from '../services/ask.service';
 import type { AuthService } from '../services/auth.service';
 import type { ChatService } from '../services/chat.service';
+import type { CommentaryService } from '../services/commentary.service';
 import type { MatchService } from '../services/match.service';
 import type { PredictionService } from '../services/prediction.service';
+import type { InningsSummaryService } from '../services/summary.service';
 import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
 import { createHealthRouter } from './health.routes';
@@ -13,6 +16,9 @@ interface ApiRouterDeps {
   matchService: MatchService;
   predictionService: PredictionService;
   chatService: ChatService;
+  askService: AskService;
+  summaryService: InningsSummaryService | null;
+  commentaryService: CommentaryService | null;
   authenticate: RequestHandler;
   authRateLimiter: RequestHandler;
 }
@@ -28,6 +34,9 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       deps.matchService,
       deps.predictionService,
       deps.chatService,
+      deps.askService,
+      deps.summaryService,
+      deps.commentaryService,
       deps.authenticate
     )
   );

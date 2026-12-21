@@ -17,10 +17,14 @@ import { PrismaPredictionRepository } from './repositories/prediction.repository
 import { getPrismaClient } from './repositories/prisma';
 import { PrismaUserRepository, type UserRepository } from './repositories/user.repository';
 import { createApiRouter } from './routes';
+import { AskService } from './services/ask.service';
 import { AuthService } from './services/auth.service';
 import { ChatService } from './services/chat.service';
+import type { CommentaryService } from './services/commentary.service';
+import { MatchFactsService } from './services/facts.service';
 import { MatchService } from './services/match.service';
 import { PredictionService } from './services/prediction.service';
+import type { InningsSummaryService } from './services/summary.service';
 import { TokenService } from './services/token.service';
 
 export interface AppDependencies {
@@ -30,6 +34,9 @@ export interface AppDependencies {
   matchService?: MatchService;
   predictionService?: PredictionService;
   chatService?: ChatService;
+  askService?: AskService;
+  summaryService?: InningsSummaryService | null;
+  commentaryService?: CommentaryService | null;
   eventPublisher?: MatchEventPublisher;
   bcryptRounds?: number;
   disableRateLimit?: boolean;
@@ -42,8 +49,13 @@ export function createApp(deps: AppDependencies): Express {
     !deps.userRepository ||
     !deps.matchService ||
     !deps.predictionService ||
-    !deps.chatService;
+    !deps.chatService ||
+    !deps.askService;
   const prisma = needsPrisma ? getPrismaClient() : null;
+  const aiProvider = new GeminiAiProvider({
+    apiKey: env.AI_PROVIDER === 'disabled' ? undefined : env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL
+  });
   const userRepository = deps.userRepository ?? new PrismaUserRepository(prisma!);
   const eventPublisher = deps.eventPublisher ?? new InProcessMatchEventBus();
   const matchService =
@@ -65,11 +77,16 @@ export function createApp(deps: AppDependencies): Express {
     new ChatService({
       chatRepository: new PrismaChatRepository(prisma!),
       rateLimiter: new InMemorySlidingWindowRateLimiter(5, 10_000),
-      aiProvider: new GeminiAiProvider({
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_MODEL
-      }),
+      aiProvider,
       realtimePublisher: null,
+      logger
+    });
+  const askService =
+    deps.askService ??
+    new AskService({
+      factsService: new MatchFactsService(prisma!),
+      aiProvider,
+      rateLimiter: new InMemorySlidingWindowRateLimiter(10, 30_000),
       logger
     });
 
@@ -136,6 +153,9 @@ export function createApp(deps: AppDependencies): Express {
       matchService,
       predictionService,
       chatService,
+      askService,
+      summaryService: deps.summaryService ?? null,
+      commentaryService: deps.commentaryService ?? null,
       authenticate,
       authRateLimiter
     })

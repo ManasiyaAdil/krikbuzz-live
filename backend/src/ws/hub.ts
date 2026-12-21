@@ -6,6 +6,7 @@ import type { BallCommittedEvent, MatchEventPublisher } from '../cricket/events'
 import type { BallDTO, PrismaMatchRepository } from '../repositories/match.repository';
 import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
 import type { PublicChatMessageDTO } from '../repositories/chat.repository';
+import type { InningsSummaryDTO } from '../services/summary.service';
 import { parseUpgradeRequest, type WsBallMessage } from './protocol';
 import { InProcessWsBroadcastTransport, type WsBroadcastTransport } from './publisher';
 
@@ -269,6 +270,34 @@ export class MatchWebSocketHub {
         text: message.text,
         createdAt: message.createdAt
       }
+    });
+  }
+
+  /**
+   * Broadcasts validated async AI commentary linked via `ballSeq` (NO top-level `seq`).
+   */
+  publishCommentaryUpdated(payload: {
+    matchId: string;
+    ballSeq: number;
+    commentary: string;
+    source: 'ai' | 'fallback';
+    model?: string | null;
+  }): void {
+    this.broadcastNonBall(payload.matchId, {
+      type: 'commentary_updated',
+      matchId: payload.matchId,
+      ballSeq: payload.ballSeq,
+      commentary: payload.commentary,
+      source: payload.source,
+      model: payload.model ?? null
+    });
+  }
+
+  publishInningsSummary(matchId: string, summary: InningsSummaryDTO): void {
+    this.broadcastNonBall(matchId, {
+      type: 'innings_summary',
+      matchId,
+      summary
     });
   }
 

@@ -1,5 +1,6 @@
 import type { ExtraType, InningsStatus, MatchStatus, WicketType } from '@prisma/client';
 import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
+import type { InningsSummaryDTO } from '../services/summary.service';
 
 export interface WsScoreboardSnapshot {
   status: MatchStatus;
@@ -110,13 +111,34 @@ export interface WsChatMessage {
   };
 }
 
+/**
+ * Non-ball commentary update referencing an existing delivery via `ballSeq`.
+ * Intentionally carries NO top-level `seq` field so ball replay cursors never advance.
+ */
+export interface WsCommentaryUpdatedMessage {
+  type: 'commentary_updated';
+  matchId: string;
+  ballSeq: number;
+  commentary: string;
+  source: 'ai' | 'fallback';
+  model?: string | null;
+}
+
+export interface WsInningsSummaryMessage {
+  type: 'innings_summary';
+  matchId: string;
+  summary: InningsSummaryDTO;
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsStatusMessage
   | WsErrorMessage
   | WsPredictionWindowMessage
   | WsLeaderboardUpdatedMessage
-  | WsChatMessage;
+  | WsChatMessage
+  | WsCommentaryUpdatedMessage
+  | WsInningsSummaryMessage;
 
 export interface ParsedUpgradeParams {
   matchId: string;

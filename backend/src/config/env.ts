@@ -18,6 +18,13 @@ export const envSchema = z.object({
   AI_PROVIDER: z.enum(['gemini', 'disabled']).default('gemini'),
   GEMINI_API_KEY: optionalNonEmpty,
   GEMINI_MODEL: optionalNonEmpty,
+  AI_COMMENTARY_ENABLED: z
+    .string()
+    .default('true')
+    .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
+  AI_COMMENTARY_MAX_REQUESTS_PER_DAY: z.coerce.number().int().min(0).max(100000).default(500),
+  AI_COMMENTARY_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
+  AI_COMMENTARY_MAX_QUEUE: z.coerce.number().int().min(5).max(500).default(60),
   REDIS_URL: optionalNonEmpty,
   BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(2000),
   DEMO_MATCH_ID: z.string().min(1).default('demo'),

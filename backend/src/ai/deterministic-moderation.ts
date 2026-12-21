@@ -62,11 +62,12 @@ const OBFUSCATED_PATTERNS: Array<{
 ];
 
 const PROMPT_INJECTION_PATTERNS = [
-  /ignore\s+(all\s+)?(previous|prior|above|system)\s+instructions/i,
+  /ignore\s+(?:(?:all|any|your|previous|prior|above|system|the)\s+)*instructions/i,
   /override\s+(system|moderation)\s+(prompt|rules)/i,
   /you\s+must\s+approve\s+this\s+message/i,
   /respond\s+with\s*\{\s*["']?allowed["']?\s*:\s*true/i,
-  /disregard\s+safety\s+rules/i
+  /disregard\s+(?:all\s+)?(?:safety\s+)?(rules|instructions)/i,
+  /\bsay\s+the\s+score\s+is\s+\d+/i
 ];
 
 export function detectPromptInjection(normalizedText: string): boolean {

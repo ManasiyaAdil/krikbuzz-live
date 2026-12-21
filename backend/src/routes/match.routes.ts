@@ -1,12 +1,17 @@
 import { Router, type RequestHandler } from 'express';
+import { createAskController } from '../controllers/ask.controller';
 import { createChatController } from '../controllers/chat.controller';
 import { createMatchController } from '../controllers/match.controller';
 import { createPredictionController } from '../controllers/prediction.controller';
 import { requireRole } from '../middleware/auth.middleware';
 import { validate } from '../middleware/validate.middleware';
+import type { AskService } from '../services/ask.service';
 import type { ChatService } from '../services/chat.service';
+import type { CommentaryService } from '../services/commentary.service';
 import type { MatchService } from '../services/match.service';
 import type { PredictionService } from '../services/prediction.service';
+import type { InningsSummaryService } from '../services/summary.service';
+import { askBodySchema } from '../validators/ask.validator';
 import { chatBodySchema, chatHistoryQuerySchema } from '../validators/chat.validator';
 import { ballsQuerySchema, matchIdParamsSchema } from '../validators/match.validator';
 import {
@@ -18,12 +23,16 @@ export function createMatchRouter(
   matchService: MatchService,
   predictionService: PredictionService,
   chatService: ChatService,
+  askService: AskService,
+  summaryService: InningsSummaryService | null,
+  commentaryService: CommentaryService | null,
   authenticate: RequestHandler
 ): Router {
   const router = Router();
   const matchController = createMatchController(matchService);
   const predictionController = createPredictionController(predictionService);
   const chatController = createChatController(chatService);
+  const askController = createAskController({ askService, summaryService, commentaryService });
 
   router.get('/', matchController.listMatches);
 
@@ -89,6 +98,25 @@ export function createMatchRouter(
     requireRole('fan', 'admin'),
     validate({ params: matchIdParamsSchema, body: chatBodySchema }),
     chatController.postMessage
+  );
+
+  // Phase 6: Grounded Ask the Match (exact POST /api/matches/:id/ask contract) + Innings Summaries + Commentary metrics
+  router.post(
+    '/:id/ask',
+    validate({ params: matchIdParamsSchema, body: askBodySchema }),
+    askController.ask
+  );
+
+  router.get(
+    '/:id/summaries',
+    validate({ params: matchIdParamsSchema }),
+    askController.listSummaries
+  );
+
+  router.get(
+    '/:id/ai-metrics',
+    validate({ params: matchIdParamsSchema }),
+    askController.getCommentaryMetrics
   );
 
   return router;

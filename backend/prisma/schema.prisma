@@ -67,6 +67,13 @@ enum CommentarySource {
   fallback
 }
 
+enum CommentaryStatus {
+  pending
+  completed
+  fallback
+  failed
+}
+
 enum ModerationStatus {
   approved
   blocked
@@ -245,10 +252,15 @@ model Ball {
   isWicket          Boolean           @default(false) @map("is_wicket")
   wicketType        WicketType?       @map("wicket_type")
   dismissedPlayerId String?           @map("dismissed_player_id")
-  commentary        String?
-  commentarySource  CommentarySource? @map("commentary_source")
-  createdAt         DateTime          @default(now()) @map("created_at")
-  updatedAt         DateTime          @updatedAt @map("updated_at")
+  commentary            String?
+  commentarySource      CommentarySource? @map("commentary_source")
+  commentaryStatus      CommentaryStatus  @default(pending) @map("commentary_status")
+  commentaryModel       String?           @map("commentary_model")
+  commentaryGeneratedAt DateTime?         @map("commentary_generated_at")
+  commentaryAttempts    Int               @default(0) @map("commentary_attempts")
+  commentaryError       String?           @map("commentary_error")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
 
   match           Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
   matchCycle      MatchCycle @relation(fields: [matchCycleId], references: [id], onDelete: Cascade)
@@ -316,6 +328,8 @@ model InningsSummary {
   matchCycleId String           @map("match_cycle_id")
   highlights   Json
   source       CommentarySource
+  model        String?
+  generatedAt  DateTime?        @map("generated_at")
   createdAt    DateTime         @default(now()) @map("created_at")
   updatedAt    DateTime         @updatedAt @map("updated_at")
 

@@ -11,9 +11,13 @@ import { PrismaChatRepository } from './repositories/chat.repository';
 import { PrismaMatchRepository } from './repositories/match.repository';
 import { PrismaPredictionRepository } from './repositories/prediction.repository';
 import { disconnectPrisma, getPrismaClient } from './repositories/prisma';
+import { AskService } from './services/ask.service';
 import { ChatService } from './services/chat.service';
+import { CommentaryService } from './services/commentary.service';
+import { MatchFactsService } from './services/facts.service';
 import { MatchService } from './services/match.service';
 import { PredictionService } from './services/prediction.service';
+import { InningsSummaryService } from './services/summary.service';
 import { MatchWebSocketHub } from './ws/hub';
 
 async function bootstrap(): Promise<void> {
@@ -59,7 +63,7 @@ async function bootstrap(): Promise<void> {
     : undefined;
 
   const aiProvider = new GeminiAiProvider({
-    apiKey: env.GEMINI_API_KEY,
+    apiKey: env.AI_PROVIDER === 'disabled' ? undefined : env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
   });
 
@@ -73,12 +77,48 @@ async function bootstrap(): Promise<void> {
       })
     : undefined;
 
+  const commentaryService = prisma
+    ? new CommentaryService({
+        prisma,
+        aiProvider,
+        eventPublisher,
+        realtimePublisher: wsHub,
+        logger,
+        enabled: env.AI_COMMENTARY_ENABLED,
+        maxConcurrent: env.AI_COMMENTARY_CONCURRENCY,
+        maxQueueSize: env.AI_COMMENTARY_MAX_QUEUE,
+        dailyBudget: env.AI_COMMENTARY_MAX_REQUESTS_PER_DAY
+      })
+    : undefined;
+
+  const summaryService = prisma
+    ? new InningsSummaryService({
+        prisma,
+        aiProvider,
+        eventPublisher,
+        realtimePublisher: wsHub,
+        logger
+      })
+    : undefined;
+
+  const askService = prisma
+    ? new AskService({
+        factsService: new MatchFactsService(prisma),
+        aiProvider,
+        rateLimiter: new InMemorySlidingWindowRateLimiter(10, 30_000),
+        logger
+      })
+    : undefined;
+
   const app = createApp({
     env,
     logger,
     matchService,
     predictionService,
     chatService,
+    askService,
+    summaryService: summaryService ?? null,
+    commentaryService: commentaryService ?? null,
     eventPublisher
   });
   const server = http.createServer(app);
@@ -90,6 +130,16 @@ async function bootstrap(): Promise<void> {
   if (predictionService) {
     predictionService.startLifecycleListener();
     await predictionService.recoverPendingSettlements(env.DEMO_MATCH_ID);
+  }
+
+  if (commentaryService) {
+    commentaryService.startLifecycleListener();
+    void commentaryService.recoverPendingCommentary(env.DEMO_MATCH_ID).catch(() => {});
+  }
+
+  if (summaryService) {
+    summaryService.startLifecycleListener();
+    void summaryService.recoverPendingSummaries(env.DEMO_MATCH_ID).catch(() => {});
   }
 
   let simulator: MatchSimulatorScheduler | null = null;
@@ -140,6 +190,8 @@ async function bootstrap(): Promise<void> {
           await simulator.stop();
         }
         predictionService?.stopLifecycleListener();
+        commentaryService?.stop();
+        summaryService?.stop();
         if (wsHub) {
           await wsHub.close();
         }
