@@ -1,0 +1,97 @@
+import type {
+  AdminStatusResponse,
+  ApiErrorPayload,
+  AuthResponse,
+  AuthUser,
+  HealthResponse
+} from '../types/auth';
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? 'http://localhost:4000';
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code?: string;
+  public readonly details?: Array<{ field: string; message: string }>;
+
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    details?: Array<{ field: string; message: string }>
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const url = `${API_BASE_URL}${path}`;
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, { ...options, headers });
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the Krikbuzz Live server. Verify the backend is running.',
+      'NETWORK_ERROR'
+    );
+  }
+
+  let payload: unknown = null;
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errPayload = (payload ?? {}) as ApiErrorPayload;
+    throw new ApiError(
+      response.status,
+      errPayload.error || `Request failed with status ${response.status}`,
+      errPayload.code,
+      errPayload.details
+    );
+  }
+
+  return payload as T;
+}
+
+export const api = {
+  baseUrl: API_BASE_URL,
+
+  getHealth: () => request<HealthResponse>('/api/health'),
+
+  signup: (input: { name: string; email: string; password: string }) =>
+    request<AuthResponse>('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  login: (input: { email: string; password: string }) =>
+    request<AuthResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  me: (token: string) =>
+    request<{ user: AuthUser }>('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` }
+    }),
+
+  adminStatus: (token: string) =>
+    request<AdminStatusResponse>('/api/admin/status', {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+};
