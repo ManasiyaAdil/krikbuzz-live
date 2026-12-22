@@ -12,11 +12,13 @@ import {
 import { AskMatchPanel } from '../components/AskMatchPanel';
 import { ChatPanel } from '../components/ChatPanel';
 import { InningsSummaryPanel } from '../components/InningsSummaryPanel';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { MatchCharts } from '../components/MatchCharts';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { getBallBadge, ScorecardPanel } from '../components/ScorecardPanel';
 import { StatusBadge } from '../components/StatusBadge';
+import { WicketPushToggle } from '../components/WicketPushToggle';
 import { useAuth } from '../context/AuthContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { api } from '../lib/api';
@@ -63,6 +65,7 @@ export function HomePage() {
     chatReconnectVersion,
     liveSummaries,
     connectionState,
+    offlineSyncedAt,
     lastSeq,
     lastEventAt,
     loading,
@@ -352,7 +355,9 @@ export function HomePage() {
               <div>
                 <p className="font-semibold">
                   {connectionState === 'offline'
-                    ? 'You are offline — showing last consistent scoreboard'
+                    ? offlineSyncedAt
+                      ? `Offline scorecard snapshot (last synced ${new Date(offlineSyncedAt).toLocaleTimeString()}) — not live`
+                      : 'You are offline — showing last consistent scoreboard'
                     : connectionState === 'reconnecting'
                       ? 'Connection lost — reconnecting and replaying missed deliveries automatically…'
                       : 'Realtime connection error'}
@@ -508,6 +513,10 @@ export function HomePage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stadium-border/70 pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <WicketPushToggle matchId={DEMO_MATCH_ID} />
+                    <InstallAppButton />
+                  </div>
                   <span className="text-[11px] text-stadium-muted">
                     {lastEventAt
                       ? `Updated ${lastEventAt.toLocaleTimeString()}`

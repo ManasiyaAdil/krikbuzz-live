@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { loadOfflineScorecard, saveOfflineScorecard } from '../lib/offline-scorecard';
 import type {
   BallItem,
   ChatMessageItem,
@@ -59,6 +60,7 @@ export interface UseMatchWebSocketResult {
   chatReconnectVersion: number;
   liveSummaries: InningsSummaryItem[];
   connectionState: WsConnectionState;
+  offlineSyncedAt: string | null;
   lastSeq: number;
   lastEventAt: Date | null;
   loading: boolean;
@@ -79,6 +81,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
   const [liveChatMessages, setLiveChatMessages] = useState<ChatMessageItem[]>([]);
   const [chatReconnectVersion, setChatReconnectVersion] = useState<number>(0);
   const [liveSummaries, setLiveSummaries] = useState<InningsSummaryItem[]>([]);
+  const [offlineSyncedAt, setOfflineSyncedAt] = useState<string | null>(null);
   const [connectionState, setConnectionState] = useState<WsConnectionState>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'connecting'
   );
@@ -449,15 +452,36 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
       const safeCursor = ballsRes.balls.length > 0 ? latestBallSeq : found?.currentSeq ?? 0;
       lastSeqRef.current = safeCursor;
       setLastSeq(safeCursor);
-      setLastEventAt(new Date());
+      const syncedIso = new Date().toISOString();
+      setLastEventAt(new Date(syncedIso));
+      setOfflineSyncedAt(null);
+      saveOfflineScorecard({
+        matchId,
+        cycleNumber: found?.currentCycle?.cycleNumber ?? null,
+        lastSeq: safeCursor,
+        syncedAt: syncedIso,
+        match: found,
+        scorecard: scorecardRes
+      });
       setLoading(false);
 
       connectSocket(false);
     } catch (err) {
       if (!mountedRef.current) return;
+      const cached = loadOfflineScorecard(matchId);
+      if (cached) {
+        setMatch(cached.match);
+        setScorecard(cached.scorecard);
+        lastSeqRef.current = cached.lastSeq;
+        setLastSeq(cached.lastSeq);
+        setOfflineSyncedAt(cached.syncedAt);
+        setConnectionState('offline');
+        setError(null);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load initial match state.');
+        setConnectionState(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+      }
       setLoading(false);
-      setError(err instanceof Error ? err.message : 'Unable to load initial match state.');
-      setConnectionState(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
       // Still schedule retry so app recovers automatically when backend returns.
       clearReconnectTimer();
       reconnectTimerRef.current = window.setTimeout(() => {
@@ -542,6 +566,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
     chatReconnectVersion,
     liveSummaries,
     connectionState,
+    offlineSyncedAt,
     lastSeq,
     lastEventAt,
     loading,
