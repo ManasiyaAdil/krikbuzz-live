@@ -21,9 +21,17 @@ import type {
   SimulateResponse
 } from '../types/match';
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ??
-  'http://localhost:4000';
+function resolveApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && import.meta.env.PROD) {
+    // Same-origin production default (single Node.js server serves SPA + /api + /ws)
+    return window.location.origin;
+  }
+  return 'http://localhost:4000';
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 export class ApiError extends Error {
   public readonly status: number;

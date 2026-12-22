@@ -286,3 +286,39 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 - **Frontend tests:** **4/4 files passing (`16/16` tests)** — incl. `phase8.test.tsx` (`3/3`: manifest + real PNG magic bytes, SW cache exclusions, public-only offline scorecard snapshot, honest voice fallback).
 - **Grand total: `94/94` automated tests passing (`0` failed, `0` skipped).**
 - **Production builds:** Backend `tsc -p tsconfig.build.json` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-C_G3yiqd.js` `269.99 kB` / `79.29 kB` gzip).
+
+## Phase 9 Verification Results (2026-12-22)
+
+### Security, Secrets & Bundle Audit
+- **`node scripts/check-secrets.cjs`:** `Secret scan passed (161 tracked files checked, 0 leaks).`
+- **Upstash Redis credential catch:** Detected `REDIS_URL` (`redis-cli --tls -u redis://...`) temporarily placed in tracked `.env.example`; converted programmatically to `rediss://...` into gitignored `backend/.env` without printing the token, restored `.env.example`, and confirmed zero commits in Git history contained it.
+- **VAPID keys:** Generated locally into gitignored `backend/.env` (`publicKeyLen: 87`, `privateKeyLen: 43`); never printed or committed.
+- **Frontend production bundle scan (`frontend/dist/assets/*`, 8 files, 7 secret patterns):** `secretValueLeaks: []`, `keyNamesFound: []`. One SSR-only fallback string (`typeof window<"u"?window.location.origin:"http://localhost:4000"`) exists in `index-CAk-N-kM.js` — browser production builds always resolve same-origin `window.location.origin`.
+- **Dependency audit:** `npm audit` = `12` (`2 mod, 8 high, 2 critical` — `vitest`/`jsdom`/`parse5` dev-only); `npm audit --omit=dev` = `7` (`1 mod, 6 high, 0 critical` — `react-router` client-only SPA, `zod` mitigated by `100kb` JSON limit, `prisma` CLI chain). DevDependencies restored with `npm install --include=dev` after `npm audit fix --omit=dev` pruned them.
+
+### Live Upstash Redis TLS Multi-Instance Verification (G1 — Real External Redis)
+- **Redis ping/pub-sub/Lua probe (`harmless-seal-108050.upstash.io`, TLS `rediss://`):** `pong: "PONG"` (`505ms` initial handshake), `pubsubOk: true` (`103ms`), `luaOk: true`.
+- **Two-instance live run (`inst-A` port `4000` leader + `inst-B` port `4001` gateway-only, shared `krikbuzz_test` + real Upstash Redis TLS):**
+  - `clientsInstA: 25`, `clientsInstB: 25` (`50` total simultaneous WS clients)
+  - `deliveriesObserved: 12` (`seq 1234..1245`), **`all50ClientsExactMatch: true`, `mismatches: 0`**
+  - `avgSimulatorIntervalMs: 2125ms` (**`singleSimulatorVerified: true`** — not doubled)
+  - `crossInstanceHopDeltaMs`: `avg 145ms`, `max 950ms` (all `< 1000ms`)
+  - **Cross-instance reconnect replay:** Cursor `1239` (from Inst A) reconnected on Inst B → `6` balls, **`strictlyContiguousNoDupes: true`**
+  - **Shared Lua 5/10s rate limit across A+B:** 3 attempts on Inst A (`503` fail-closed with `AI_PROVIDER=disabled`) + 2 on Inst B (`503`) + **6th on Inst B returned HTTP `429` (`Retry-After: 9`)**. Test user & Redis key cleaned up afterward.
+
+### Neon PostgreSQL Storage Projection (Measured)
+- `public.balls`: `292` rows, `352 kB` (`~1,234` bytes/ball early incl. indexes; total DB `11 MB`).
+- Projected 40 days (`2026-12-22` → `2027-01-31`) @ `2s/ball` = `1,728,000` balls → up to `~2.0 GB` upper bound (`~0.7–1.0 GB` amortized). **Exceeds Neon's `512 MB` free tier**; requires Neon Launch (`~$19/mo`) or slower cadence + monitoring before Jan 31.
+
+### Final Typecheck, Builds & Automated Regression (Strict `schema=krikbuzz_test`)
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **`npm run build`:** Backend `tsc -p tsconfig.build.json` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-CAk-N-kM.js` `270.06 kB` / `79.30 kB` gzip, route chunks `0.69–6.19 kB`).
+- **Backend tests:** **`18/18` files passed (`78/78` tests, `176.46s`)**.
+- **Frontend tests:** **`4/4` files passed (`16/16` tests, `12.12s`)**.
+- **Final grand total: `94/94` automated tests passing (`0` failed, `0` skipped).**
+
+### Remaining External / Permission Blockers (Honest Status)
+- **GitHub push:** No remote configured; `git config user.email` is placeholder `YOUR_GITHUB_EMAIL`.
+- **Public HTTPS/WSS deployment:** No hosting CLI (`railway`/`render`/`vercel`/`flyctl`) installed; awaiting host/tier approval before deploying and running public 50-client WSS benchmark.
+- **Browser `evaluate_script` permission:** Blocked programmatic `axe-core` and Lighthouse numeric dumps.
+- **Live HTTPS Web Push, PWA install & Voice mic:** Pending public HTTPS origin and interactive browser permissions.

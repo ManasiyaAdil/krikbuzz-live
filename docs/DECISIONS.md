@@ -99,3 +99,7 @@
 ## ADR-025: Standards-Based Web Push with Strict SSRF Filtering & Sensitive Cache Exclusion
 - **Decision:** Validate every push subscription endpoint (`https:` only, blocking loopback/private/link-local/metadata/IPv6-private/credentialed URLs) and exclude `/api/auth`, `/api/admin`, `/api/push`, `/predictions`, `/chat`, `/ask`, and `/ws` from `sw.js` caches.
 - **Why:** Protects server-side outbound requests from SSRF and prevents private tokens/predictions from ever persisting in shared browser caches.
+
+## ADR-026: Single-Origin Production Hosting & DNS-Rebinding Push Protection
+- **Decision:** Serve built `frontend/dist`, Express `/api/*`, and native `/ws` from the same Node.js server when `NODE_ENV=production`, default frontend API/WS URLs to `window.location.origin`, and verify resolved IPs via `dns.lookup` before sending Web Push requests.
+- **Why:** Simplifies HTTPS/WSS/CORS configuration for external evaluation, guarantees zero hardcoded `localhost` URLs in production bundles, and closes DNS-rebinding SSRF risk.

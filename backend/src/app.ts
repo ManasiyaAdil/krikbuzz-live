@@ -1,4 +1,6 @@
 import express, { type Express } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from 'cors';
 import helmet from 'helmet';
 import { GeminiAiProvider } from './ai/gemini.provider';
@@ -163,6 +165,37 @@ export function createApp(deps: AppDependencies): Express {
       authRateLimiter
     })
   );
+
+  // Single-origin production deployment: serve built React SPA + PWA assets when present.
+  const frontendDist = path.resolve(process.cwd(), '../frontend/dist');
+  const altFrontendDist = path.resolve(process.cwd(), 'frontend/dist');
+  const staticDir = fs.existsSync(path.join(frontendDist, 'index.html'))
+    ? frontendDist
+    : fs.existsSync(path.join(altFrontendDist, 'index.html'))
+      ? altFrontendDist
+      : null;
+
+  if (env.NODE_ENV === 'production' && staticDir) {
+    app.use(
+      express.static(staticDir, {
+        index: false,
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        }
+      })
+    );
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(staticDir, 'index.html'));
+    });
+  }
 
   app.use(notFoundMiddleware);
   app.use(createErrorHandler(logger, env.NODE_ENV));

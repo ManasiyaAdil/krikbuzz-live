@@ -1,3 +1,4 @@
+import dns from 'node:dns/promises';
 import net from 'node:net';
 import webpush from 'web-push';
 import type { PrismaClient } from '@prisma/client';
@@ -52,6 +53,32 @@ export function validatePushEndpoint(endpoint: string): { ok: true } | { ok: fal
     return { ok: false, reason: 'Push endpoint must not embed credentials' };
   }
   return { ok: true };
+}
+
+/**
+ * Runtime DNS check preventing DNS-rebinding SSRF to private/loopback/metadata IPs.
+ */
+async function resolveAndVerifyPushHost(endpoint: string): Promise<boolean> {
+  const check = validatePushEndpoint(endpoint);
+  if (!check.ok) return false;
+  const host = new URL(endpoint).hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) return true; // already validated above
+  try {
+    const records = await dns.lookup(host, { all: true });
+    if (records.length === 0) return false;
+    for (const r of records) {
+      if (net.isIPv4(r.address) && isPrivateIpv4(r.address)) return false;
+      if (net.isIPv6(r.address)) {
+        const lower = r.address.toLowerCase();
+        if (lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) {
+          return false;
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface PushServiceOptions {
@@ -193,6 +220,12 @@ export class PushNotificationService {
       await Promise.allSettled(
         subs.map(async (sub) => {
           try {
+            const safeDns = await resolveAndVerifyPushHost(sub.endpoint);
+            if (!safeDns) {
+              await this.opts.prisma.pushSubscription.deleteMany({ where: { id: sub.id } });
+              removed += 1;
+              return;
+            }
             await webpush.sendNotification(
               {
                 endpoint: sub.endpoint,
