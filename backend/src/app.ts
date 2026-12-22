@@ -24,6 +24,7 @@ import type { CommentaryService } from './services/commentary.service';
 import { MatchFactsService } from './services/facts.service';
 import { MatchService } from './services/match.service';
 import { PredictionService } from './services/prediction.service';
+import type { PushNotificationService } from './services/push.service';
 import type { InningsSummaryService } from './services/summary.service';
 import { TokenService } from './services/token.service';
 
@@ -37,6 +38,7 @@ export interface AppDependencies {
   askService?: AskService;
   summaryService?: InningsSummaryService | null;
   commentaryService?: CommentaryService | null;
+  pushService?: PushNotificationService | null;
   eventPublisher?: MatchEventPublisher;
   bcryptRounds?: number;
   disableRateLimit?: boolean;
@@ -156,6 +158,7 @@ export function createApp(deps: AppDependencies): Express {
       askService,
       summaryService: deps.summaryService ?? null,
       commentaryService: deps.commentaryService ?? null,
+      pushService: deps.pushService ?? null,
       authenticate,
       authRateLimiter
     })

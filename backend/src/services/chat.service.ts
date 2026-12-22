@@ -4,6 +4,7 @@ import {
 } from '../ai/deterministic-moderation';
 import { AiProviderUnavailableError, type AiProvider } from '../ai/provider';
 import type { ChatRateLimiter } from '../chat/rate-limiter';
+import type { AsyncChatRateLimiter } from '../chat/redis-rate-limiter';
 import type { Logger } from '../config/logger';
 import type { ChatRepository, PublicChatMessageDTO } from '../repositories/chat.repository';
 import { AppError, Errors } from '../utils/errors';
@@ -28,7 +29,7 @@ export class RateLimitError extends AppError {
 
 export interface ChatServiceDeps {
   chatRepository: ChatRepository;
-  rateLimiter: ChatRateLimiter;
+  rateLimiter: ChatRateLimiter | AsyncChatRateLimiter;
   aiProvider: AiProvider;
   realtimePublisher: ChatRealtimePublisher | null;
   logger: Logger;
@@ -68,7 +69,16 @@ export class ChatService {
     }
 
     // Reserve sliding-window slot BEFORE any external AI call to protect both chat and API quota.
-    const rate = this.deps.rateLimiter.consume(params.userId);
+    // Fail-closed in distributed mode if Redis rate limiter is unreachable.
+    let rate;
+    try {
+      rate = await Promise.resolve(this.deps.rateLimiter.consume(params.userId));
+    } catch {
+      this.deps.logger.error('chat_rate_limiter_unavailable', { matchId: params.matchId });
+      throw Errors.serviceUnavailable(
+        'Chat service temporarily unavailable (rate limiter offline). Please retry shortly.'
+      );
+    }
     if (!rate.allowed) {
       throw new RateLimitError(rate.retryAfterSeconds);
     }

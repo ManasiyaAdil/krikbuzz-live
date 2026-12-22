@@ -7,8 +7,9 @@ import type { BallDTO, PrismaMatchRepository } from '../repositories/match.repos
 import type { PredictionWindowInfo, RankedLeaderboardEntry } from '../predictions/rules';
 import type { PublicChatMessageDTO } from '../repositories/chat.repository';
 import type { InningsSummaryDTO } from '../services/summary.service';
-import { parseUpgradeRequest, type WsBallMessage } from './protocol';
+import { parseUpgradeRequest, type WsBallMessage, type WsServerMessage } from './protocol';
 import { InProcessWsBroadcastTransport, type WsBroadcastTransport } from './publisher';
+import type { RedisWsBroadcastTransport } from './redis-transport';
 
 export interface WsHubOptions {
   matchRepository: PrismaMatchRepository;
@@ -161,6 +162,7 @@ export class MatchWebSocketHub {
   private reconcileTimer: NodeJS.Timeout | null = null;
   private unsubscribeEventBus: (() => void) | null = null;
   private unsubscribeTransport: (() => void) | null = null;
+  private unsubscribeNonBallTransport: (() => void) | null = null;
   private httpServer: HttpServer | null = null;
   private boundUpgradeHandler: ((req: IncomingMessage, socket: Duplex, head: Buffer) => void) | null =
     null;
@@ -193,6 +195,11 @@ export class MatchWebSocketHub {
     };
     server.on('upgrade', this.boundUpgradeHandler);
 
+    const maybeRedis = this.transport as Partial<RedisWsBroadcastTransport>;
+    const isRedis =
+      typeof maybeRedis.publishNonBall === 'function' &&
+      typeof maybeRedis.subscribeNonBall === 'function';
+
     this.unsubscribeEventBus = this.options.eventPublisher.subscribe((event) => {
       if (event.type !== 'ball_committed') return;
       if (this.dropNextEventForTest) {
@@ -200,12 +207,22 @@ export class MatchWebSocketHub {
         return;
       }
       const wsMsg = eventToWsMessage(event);
+      if (isRedis) {
+        // Fast-path local delivery + parallel cross-instance Redis fan-out (echo suppressed by originInstanceId).
+        this.handleIncomingBall(wsMsg);
+      }
       void this.transport.publishBall(wsMsg);
     });
 
     this.unsubscribeTransport = this.transport.subscribeBall((message) => {
       this.handleIncomingBall(message);
     });
+
+    if (isRedis && maybeRedis.subscribeNonBall) {
+      this.unsubscribeNonBallTransport = maybeRedis.subscribeNonBall((matchId, event) => {
+        this.deliverNonBallLocally(matchId, event);
+      });
+    }
 
     this.heartbeatTimer = setInterval(() => this.runHeartbeat(), this.heartbeatMs);
     this.heartbeatTimer.unref?.();
@@ -301,7 +318,18 @@ export class MatchWebSocketHub {
     });
   }
 
-  private broadcastNonBall(matchId: string, payload: unknown): void {
+  private broadcastNonBall(
+    matchId: string,
+    payload: Exclude<WsServerMessage, WsBallMessage>
+  ): void {
+    this.deliverNonBallLocally(matchId, payload);
+    const maybeRedis = this.transport as Partial<RedisWsBroadcastTransport>;
+    if (typeof maybeRedis.publishNonBall === 'function') {
+      void maybeRedis.publishNonBall(matchId, payload);
+    }
+  }
+
+  private deliverNonBallLocally(matchId: string, payload: unknown): void {
     const room = this.rooms.get(matchId);
     if (!room || room.clients.size === 0) return;
     const serialized = JSON.stringify(payload);
@@ -740,6 +768,10 @@ export class MatchWebSocketHub {
     if (this.unsubscribeTransport) {
       this.unsubscribeTransport();
       this.unsubscribeTransport = null;
+    }
+    if (this.unsubscribeNonBallTransport) {
+      this.unsubscribeNonBallTransport();
+      this.unsubscribeNonBallTransport = null;
     }
     if (this.httpServer && this.boundUpgradeHandler) {
       this.httpServer.off('upgrade', this.boundUpgradeHandler);

@@ -10,6 +10,8 @@ import { createAdminRouter } from './admin.routes';
 import { createAuthRouter } from './auth.routes';
 import { createHealthRouter } from './health.routes';
 import { createMatchRouter } from './match.routes';
+import { createPushRouter } from './push.routes';
+import type { PushNotificationService } from '../services/push.service';
 
 interface ApiRouterDeps {
   authService: AuthService;
@@ -19,6 +21,7 @@ interface ApiRouterDeps {
   askService: AskService;
   summaryService: InningsSummaryService | null;
   commentaryService: CommentaryService | null;
+  pushService: PushNotificationService | null;
   authenticate: RequestHandler;
   authRateLimiter: RequestHandler;
 }
@@ -41,6 +44,7 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     )
   );
   router.use('/admin', createAdminRouter(deps.authenticate));
+  router.use('/push', createPushRouter(deps.pushService));
 
   return router;
 }
