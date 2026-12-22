@@ -271,3 +271,18 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 - **Mobile (`390×844`, `320×640`):** Initial pass caught Hero right-side clipping (`min-w-0` missing) & `Ask AI` jump tucking behind sticky bar (`scroll-mt-20` too short). After fixing (`min-w-0 grid-cols-1`, `scroll-mt-32`, `.dark-scroll`, `BOWLING` badge guard), focused re-check **passed all 3 checks** at both `390×844` and `320×640` with zero clipping and crisp clearance!
 - **Honest tooling limits:** `evaluate_script` was denied by user permission rule, so programmatic `axe-core` / Lighthouse / `scrollWidth` numeric dumps could not run in Chrome DevTools; visual inspection, semantic ARIA snapshots, keyboard/label checks, and Vite bundle size metrics were captured directly.
 - **Session recordings:** `recording.mp4` and `recording_2.mp4` saved in conversation artifacts (`9568aced-294d-4766-ba35-0611e9f1ddce`).
+
+## Phase 8 Verification Results (2026-12-21)
+
+### Infrastructure Check (Honest Blockers)
+- **Redis:** `REDIS_URL` unset, `docker` not installed, `redis-server` not installed, local port `6379` closed. **`tests/load/two-instance-redis-test.ts`** exited cleanly reporting: `BLOCKER: REDIS_URL is not configured. Refusing to fabricate a multi-instance Redis test.`
+- **Web Push VAPID:** `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` not yet set in `backend/.env` (live background push delivery unverified until configured on HTTPS origin).
+- **Voice Ask the Match:** Code complete & fallback verified in unit tests; live microphone speech recognition requires interactive browser mic permission.
+
+### Migration, Automated Tests, Typecheck & Production Builds
+- **Additive migration:** `20261221030000_push_subscriptions` applied cleanly to **both** `public` and `krikbuzz_test`; Prisma Client `v6.19.3` regenerated (`135ms`).
+- **`npm run typecheck`:** Passed (backend + frontend exit `0`).
+- **Backend tests (`RUN_DB_TESTS=true`, strict `schema=krikbuzz_test`):** **18/18 files passing (`78/78` tests)** — incl. `phase8-push-redis.test.ts` (`5/5`: SSRF endpoint filter incl. `fcm.googleapis.com` bugfix, wicket-only push safety, Redis transport echo suppression, daily quota tracker).
+- **Frontend tests:** **4/4 files passing (`16/16` tests)** — incl. `phase8.test.tsx` (`3/3`: manifest + real PNG magic bytes, SW cache exclusions, public-only offline scorecard snapshot, honest voice fallback).
+- **Grand total: `94/94` automated tests passing (`0` failed, `0` skipped).**
+- **Production builds:** Backend `tsc -p tsconfig.build.json` exit `0`; Frontend `vite v6.4.6` (`dist/assets/index-C_G3yiqd.js` `269.99 kB` / `79.29 kB` gzip).

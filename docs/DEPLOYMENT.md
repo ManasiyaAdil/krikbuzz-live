@@ -28,6 +28,13 @@
 - `AI_COMMENTARY_BATCH_WAIT_MS=4000`
 - `AI_COMMENTARY_CONCURRENCY=2`
 - `AI_COMMENTARY_MAX_QUEUE=60`
+- `REDIS_URL` (TLS `rediss://...` recommended in production)
+- `REDIS_ENABLED=true` (only when `REDIS_URL` is configured; `false` for single-instance mode)
+- `INSTANCE_ID` (unique per backend instance, e.g. `leader-1`, `gw-2`)
+- `SIMULATOR_ENABLED=true` (ONLY on single designated leader; `false` on additional gateways)
+- `AI_WORKER_ENABLED=true` (ONLY on single designated worker; `false` on additional gateways)
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (generate via `npx web-push generate-vapid-keys`; private key strictly server-side)
+- `VAPID_SUBJECT=mailto:your-email@example.com`
 - `LOG_LEVEL=info`
 
 ### Frontend

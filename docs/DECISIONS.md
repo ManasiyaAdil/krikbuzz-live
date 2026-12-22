@@ -91,3 +91,11 @@
 ## ADR-023: Admin-Only Operational Metrics & Route-Level Code Splitting
 - **Decision:** Protect `GET /api/matches/:id/ai-metrics` with `authenticate + requireRole('admin')` and lazy-load `/login`, `/signup`, `/profile`, `/admin`, and `*` routes via `React.lazy`.
 - **Why:** Keeps internal queue/budget telemetry private and shrank the initial live match-centre JS bundle from `270.10 kB` down to `259.65 kB` (`76.22 kB` gzip) even after adding charts and jump navigation.
+
+## ADR-024: Designated Leader Worker + Fail-Closed Redis Scaling
+- **Decision:** Explicitly assign `SIMULATOR_ENABLED=true` & `AI_WORKER_ENABLED=true` to one leader instance and run additional gateways with both set to `false` over `RedisWsBroadcastTransport`. Refuse startup when `REDIS_ENABLED=true` without `REDIS_URL`.
+- **Why:** Prevents doubled ball cadence, duplicate AI commentary/summaries, and unsafe fallback to per-process rate limiters in multi-instance deployments.
+
+## ADR-025: Standards-Based Web Push with Strict SSRF Filtering & Sensitive Cache Exclusion
+- **Decision:** Validate every push subscription endpoint (`https:` only, blocking loopback/private/link-local/metadata/IPv6-private/credentialed URLs) and exclude `/api/auth`, `/api/admin`, `/api/push`, `/predictions`, `/chat`, `/ask`, and `/ws` from `sw.js` caches.
+- **Why:** Protects server-side outbound requests from SSRF and prevents private tokens/predictions from ever persisting in shared browser caches.

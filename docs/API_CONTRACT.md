@@ -1,4 +1,4 @@
-# API & WebSocket Contract — Krikbuzz Live (Through Phase 6)
+# API & WebSocket Contract — Krikbuzz Live (Through Phase 8)
 
 ## Health, Auth & Match Endpoints (Unchanged from Phases 1–3)
 - `GET /api/health` → `200 {"status":"ok"}`
@@ -101,3 +101,8 @@
   - `{"type":"chat","matchId":"demo","message":{"id":"...","userId":"...","name":"Fan","text":"Great shot!","createdAt":"..."}}`
   - `{"type":"commentary_updated","matchId":"demo","ballSeq":123,"commentary":"...","source":"ai"|"fallback","model":"..."}`
   - `{"type":"innings_summary","matchId":"demo","summary":{...}}`
+
+## Web Push Endpoints (Phase 8 Bonus)
+- `GET /api/push/vapid-public-key` → `200 {"enabled":boolean,"publicKey":string|null}`
+- `POST /api/push/subscribe` → `201 {"subscribed":true,"id":"...","matchId":"demo"}` (SSRF-safe HTTPS-only endpoint validation; rejects loopback/private/link-local/metadata/credentialed URLs with `400`)
+- `DELETE /api/push/unsubscribe` → `200 {"unsubscribed":boolean}`

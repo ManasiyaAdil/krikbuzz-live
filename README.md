@@ -4,20 +4,23 @@ A real-time simulated cricket match centre built for the **Full Stack Developer 
 
 > **Disclaimer:** Krikbuzz Live simulates fictional teams (**Deccan Volt** vs **Coastal Titans**) and fictional players. Simulated scores are clearly labeled and are not real international cricket results.
 
-## Current Status: Phase 7 (Product Design, Accessibility, Charts & AI Quality Hardening)
+## Current Status: Phase 8 (Redis Scaling Architecture, PWA, Offline Scorecard, Wicket Push & Voice AI)
 
-Implemented and verified through Phase 7 (real **`gemini-3.5-flash-lite`** API + Neon PostgreSQL 18.7):
-- **Design & UX:** Reusable `:root` CSS design tokens, dark custom scrollbar, sticky Quick Section Jump bar (`Live`, `Momentum`, `Predictions`, `Scorecard`, `Chat`, `Ask AI`, `Summaries`) with `scroll-mt-32` clearance, single-row `RECENT DELIVERIES` strip, mobile `Swipe tables sideways →` cue, zero dev-phase labels on user-facing pages, and verified zero clipping across **`320px`, `390px`, `768px`, `1280px`, `1440px`**.
-- **Real-Data Cricket Visualizations:** Lightweight zero-dependency `MatchCharts` panel (**Runs per Over**, **Cumulative Total** SVG polyline, **Scoring Mix**) computed strictly from stored ball deliveries.
-- **Performance & Session Polish:** Route-level `React.lazy` code splitting (initial match-centre bundle `259.65 kB` / `76.22 kB` gzip), eliminated stale-token unauthenticated `predictions/me` `401` console noise.
-- **AI Quality & Quota Hardening:** Micro-batched commentary (`AI_COMMENTARY_BATCH_SIZE=6`, **6× fewer API calls** — verified live `6/6` in **1 Gemini call**), strict cross-ball `validateBatchedCommentary()`, batting/bowling attribution swap & `>10` wicket checks, admin-only `GET /api/matches/:id/ai-metrics`, and persisted-summary audit (`0` suspicious rows).
-- **Security Guard:** `scripts/check-secrets.cjs` wired into GitHub Actions CI (`0` leaks across `141+` tracked files).
+Implemented through Phase 8 (with **honest infrastructure status**):
+- **Single-instance verified core (`94/94` tests passing):** Auth/RBAC, continuous simulated cricket (`id: "demo"`), native `ws` + lossless replay, atomic predictions & leaderboard, live Gemini (`gemini-3.5-flash-lite`) moderation, micro-batched async commentary (`6/6` in 1 call), grounded `Ask the Match`, 3-highlight innings summaries, real-data `MatchCharts`, multi-viewport responsive UI (`320px–1440px`), CI secret scan (`0` leaks).
+- **Redis Multi-Instance Scaling (Code Ready — Live Test Blocked Pending `REDIS_URL`):**
+  - `RedisWsBroadcastTransport` (`ioredis`, TLS-capable, separate pub/sub connections, echo suppression by `originInstanceId`, all 6 realtime event types)
+  - `RedisSlidingWindowRateLimiter` (atomic Lua `ZSET` 5 msgs/10s shared across instances, fail-closed if Redis unreachable)
+  - `RedisAiQuotaTracker` (atomic `INCR`/`EXPIRE` shared daily AI quota)
+  - Explicit leader flags: `INSTANCE_ID`, `SIMULATOR_ENABLED`, `AI_WORKER_ENABLED`
+  - Ready-to-run verification script: `tests/load/two-instance-redis-test.ts` *(honestly unverified until a real `REDIS_URL` is configured).*
+- **Bonus Features Implemented:**
+  - **Installable PWA:** `manifest.webmanifest`, original PNG icons (`192×192`, `512×512`, `maskable-512×512`), `sw.js` app-shell cache (excludes `/api/auth`, `/api/admin`, `/predictions`, `/chat`, `/ask`), genuine `InstallAppButton` (`beforeinstallprompt`)
+  - **Offline Scorecard:** Public-only snapshot persistence (`offline-scorecard.ts`) with explicit stale timestamp banner (`not live`) & automatic reconnect catch-up
+  - **Wicket Web Push:** Additive `PushSubscription` Prisma model (deployed to `public` & `krikbuzz_test`), SSRF-safe HTTPS endpoint validator, `GET /api/push/vapid-public-key`, `POST /api/push/subscribe`, `DELETE /api/push/unsubscribe`, opt-in `WicketPushToggle` *(live background push delivery unverified until VAPID keys + HTTPS origin are configured).*
+  - **Voice Ask the Match:** Native Web Speech API (`en-IN` / `hi-IN`), Start/Stop mic toggle, editable transcript before submitting to `POST /api/matches/:id/ask`, optional `speechSynthesis` Listen button, graceful fallback when unsupported.
 
-> **Secret Setup Rule:** Never paste real `DATABASE_URL`, `JWT_SECRET`, or `GEMINI_API_KEY` values into `.env.example`. Copy `.env.example` to `backend/.env` (gitignored) and fill credentials only there. Run `node scripts/check-secrets.cjs` before pushing.
-
-**Not yet implemented (scheduled):**
-- Phase 8: Redis pub/sub multi-instance scaling & bonus features
-- Phase 9: Final security audit, public WSS 50-client benchmark, contract testing & deployment
+**Next step:** Phase 9 — final production audit, live Redis + HTTPS deployment verification, public WSS 50-client benchmark, and GitHub push.
 
 ## Quick Start (Local)
 ```powershell

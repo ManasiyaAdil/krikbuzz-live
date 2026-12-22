@@ -50,3 +50,8 @@ Honest record of where AI assisted development, how code was reviewed/verified, 
 - **Where AI assisted:** Micro-batched commentary (`generateBatchedBallCommentary`, `validateBatchedCommentary`), stricter batting/bowling attribution checks, design tokens (`index.css`), real-data `MatchCharts.tsx`, Quick Section Jump nav, `React.lazy` splitting, `scripts/check-secrets.cjs` CI scanner, regression tests, and docs.
 - **Real Gemini batch verification:** `6` balls processed in **`1` API call** (`6/6 accepted`, `0` rejected, `6706ms`, clean `"1 run"` singular grammar, zero cross-ball leakage).
 - **Where deterministic logic was preferred over AI:** All chart calculations (`Runs per Over`, `Cumulative Total`, `Scoring Mix`), secret scanning, route auth on `/ai-metrics`, session token validation, and batch sequence isolation checks.
+
+## Phase 8
+- **Where AI assisted:** `RedisWsBroadcastTransport`, Lua `RedisSlidingWindowRateLimiter`, `RedisAiQuotaTracker`, SSRF-safe `PushNotificationService`, PWA manifest/SW/PNG icon generator, offline scorecard helper, Voice `AskMatchPanel` integration, unit tests, and docs.
+- **Honest verification status:** `94/94` automated tests passed. No fake Redis or fabricated push/mic verification was used; live two-instance Redis and live background Web Push await real `REDIS_URL` and VAPID keys + HTTPS deployment.
+- **Where deterministic logic was preferred over AI:** Echo suppression, Lua rate limiting, atomic quota counters, SSRF IP/protocol checks, service-worker cache exclusions, and offline snapshot consistency.

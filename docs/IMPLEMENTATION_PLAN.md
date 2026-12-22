@@ -38,5 +38,11 @@ Deadline: **26 December 2026, 11:59 PM IST** (uptime required until **31 January
   - Fixed stale-token `predictions/me` `401` spam, completed-innings `BOWLING` badge, mobile Hero `min-w-0` clipping (`390px` & `320px`)
   - Micro-batched commentary (`batchSize=6`, verified live `6/6` in `1` Gemini call), stricter semantic grounding, admin-only `/ai-metrics` (`401` verified), `scripts/check-secrets.cjs` CI guard (`0` leaks)
   - **86/86 automated tests** (`73` backend + `13` frontend), 50-client regression (`1500/1500`, `wsFanout max 16ms`, `simulator over3000ms: 0`), multi-viewport browser QA (`320`, `390`, `768`, `1280`, `1440`)
-- [ ] **Phase 8: Redis pub/sub multi-instance scaling & bonus features**
+- [x] **Phase 8: Redis pub/sub multi-instance scaling & bonus features**
+  - `RedisWsBroadcastTransport` (`ioredis`, TLS, echo suppression, all 6 event types), `RedisSlidingWindowRateLimiter` (Lua `ZSET`), `RedisAiQuotaTracker`, leader flags (`INSTANCE_ID`, `SIMULATOR_ENABLED`, `AI_WORKER_ENABLED`), fail-closed `REDIS_ENABLED=true` startup guard
+  - Additive `PushSubscription` migration (deployed to `public` & `krikbuzz_test`), SSRF-safe `PushNotificationService` + `/api/push` routes + opt-in `WicketPushToggle`
+  - Installable PWA (`manifest.webmanifest`, real PNG icons `192`/`512`/`maskable`, `sw.js` with sensitive-route cache exclusions, `InstallAppButton`) + public-only offline scorecard snapshot
+  - Voice-enabled `AskMatchPanel` (Web Speech API `en-IN`/`hi-IN`, editable transcript, optional TTS Listen, graceful fallback)
+  - **94/94 automated tests passing** (`78` backend + `16` frontend) + typecheck & builds passing
+  - *Honest infrastructure blockers:* Live two-instance Redis test (`tests/load/two-instance-redis-test.ts`) awaits a real `REDIS_URL`; live background Web Push delivery awaits VAPID keys + HTTPS origin; live mic speech recognition requires real interactive browser mic approval.
 - [ ] **Phase 9: Security audit, 50-client WS benchmark, contract testing & deployment**

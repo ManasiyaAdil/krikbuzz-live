@@ -1,8 +1,8 @@
-# Walkthrough Guide — Krikbuzz Live (Through Phase 7)
+# Walkthrough Guide — Krikbuzz Live (Through Phase 8)
 
-## Key Phase 7 Additions
-1. **`frontend/src/components/MatchCharts.tsx`**: Real-data **Runs per Over**, **Cumulative Total** SVG polyline, and **Scoring Mix** visualizations derived strictly from stored balls.
-2. **`frontend/src/index.css`**: Reusable `:root` CSS design tokens, reduced-motion safety, and `.dark-scroll` / `.no-scrollbar` utilities.
-3. **`frontend/src/App.tsx`**: Route-level `React.lazy` code splitting (`index`: `259.65 kB` / `76.22 kB` gzip).
-4. **`backend/src/ai/gemini.provider.ts` & `grounding.ts`**: Micro-batched commentary (`batchSize=6`, **6× fewer requests**), cross-ball `validateBatchedCommentary()`, attribution swap & `>10` wicket checks.
-5. **`scripts/check-secrets.cjs` & `.github/workflows/ci.yml`**: Redacted secret scan run locally and in CI.
+## Key Phase 8 Additions
+1. **`backend/src/ws/redis-transport.ts` & `redis/client.ts`**: Separate pub/sub + command Redis clients (TLS-ready), echo suppression by `originInstanceId`, all 6 realtime event types across instances.
+2. **`backend/src/chat/redis-rate-limiter.ts` & `ai/quota.ts`**: Atomic Lua sliding-window `5/10s` limiter and shared atomic daily AI quota tracker.
+3. **`backend/src/services/push.service.ts` & `routes/push.routes.ts`**: SSRF-safe HTTPS-only wicket Web Push (`web-push`), deduplicated by `(matchId, seq)`, cleans up `404`/`410` expired endpoints.
+4. **`frontend/public/manifest.webmanifest`, `sw.js`, `icons/*.png`, `lib/offline-scorecard.ts`**: Installable PWA, app-shell cache (excludes sensitive routes), and public-only offline scorecard snapshot.
+5. **`frontend/src/components/InstallAppButton.tsx`, `WicketPushToggle.tsx`, & Voice `AskMatchPanel.tsx`**: Genuine opt-in install button, push alert toggle, and Web Speech API (`en-IN`/`hi-IN`) voice input with editable transcript & TTS Listen.
