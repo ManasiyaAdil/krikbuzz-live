@@ -193,24 +193,26 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
       aria-labelledby="ask-match-heading"
       className="flex min-w-0 max-w-full scroll-mt-32 flex-col overflow-hidden rounded-3xl border border-stadium-border bg-stadium-surface/95 p-4 shadow-card sm:p-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-stadium-volt/40 bg-stadium-volt/15 text-stadium-volt">
             <Bot className="h-4 w-4" aria-hidden="true" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 id="ask-match-heading" className="font-display text-lg font-bold text-stadium-text">
               Ask the Match
             </h2>
             <p className="text-xs text-stadium-muted">
-              Grounded strictly in verified PostgreSQL match statistics
+              Grounded strictly in verified match statistics
             </p>
           </div>
         </div>
-        <StatusBadge tone="sky">
-          <Sparkles className="h-3 w-3" aria-hidden="true" />
-          Grounded AI
-        </StatusBadge>
+        <div className="shrink-0 whitespace-nowrap">
+          <StatusBadge tone="sky">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Grounded AI
+          </StatusBadge>
+        </div>
       </div>
 
       {/* Suggested Question Chips */}
@@ -247,7 +249,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
               setQuestion(e.target.value);
               if (errorBanner) setErrorBanner(null);
             }}
-            placeholder="Ask about score, batters, wickets…"
+            placeholder="Ask a match question…"
             className="min-w-0 flex-1 rounded-xl border border-stadium-border bg-stadium-bg px-3.5 py-2.5 text-sm text-stadium-text placeholder:text-stadium-muted/60 focus:border-stadium-sky focus:outline-none focus:ring-2 focus:ring-stadium-sky/25 disabled:opacity-60"
           />
           {voiceSupported ? (
@@ -347,7 +349,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
       {/* Session Q&A History */}
       <div aria-live="polite" className="dark-scroll mt-4 max-h-[280px] space-y-2.5 overflow-y-auto pr-1">
         {history.length === 0 ? (
-          <div className="rounded-2xl border border-stadium-border/70 bg-stadium-bg/70 p-4 text-center text-xs text-stadium-muted">
+          <div className="rounded-2xl border border-stadium-border/70 bg-stadium-bg/70 p-4 text-center text-xs text-stadium-muted [text-wrap:balance]">
             Ask a match question or tap a chip above. Unsupported questions are safely refused.
           </div>
         ) : (

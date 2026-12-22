@@ -197,7 +197,7 @@ export function ScorecardPanel({
                     <td className="px-3.5 py-2.5">
                       <p className="font-medium text-stadium-text">
                         {b.name}
-                        {b.isOnStrike ? (
+                        {b.isOnStrike && activeInn.status === 'in_progress' ? (
                           <span className="ml-1 font-mono text-stadium-volt" title="On strike">
                             *
                           </span>

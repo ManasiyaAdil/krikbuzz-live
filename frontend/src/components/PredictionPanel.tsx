@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock, Loader2, Lock, Target } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
@@ -52,6 +52,11 @@ export function PredictionPanel({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+
+  // Clear stale confirmation banner once the prediction target rolls to a new cycle/innings/over.
+  useEffect(() => {
+    setSubmitSuccess(null);
+  }, [windowInfo?.cycleNumber, windowInfo?.eligibleInnings, windowInfo?.eligibleOver]);
 
   const existingForTarget =
     windowInfo && windowInfo.isOpen && windowInfo.eligibleInnings !== null && windowInfo.eligibleOver !== null

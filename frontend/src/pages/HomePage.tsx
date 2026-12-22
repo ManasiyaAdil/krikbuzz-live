@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -90,6 +90,7 @@ export function HomePage() {
   const [chatHistoryError, setChatHistoryError] = useState<string | null>(null);
   const [fetchedSummaries, setFetchedSummaries] = useState<InningsSummaryItem[]>([]);
   const [summariesLoading, setSummariesLoading] = useState(true);
+  const lastPredFetchKeyRef = useRef<string>('');
 
   const loadPredictionState = useCallback(async () => {
     try {
@@ -146,21 +147,24 @@ export function HomePage() {
     void loadLeaderboard(lbScope);
   }, [loadLeaderboard, lbScope, leaderboardVersion]);
 
-  // Apply live WS prediction window updates immediately and refresh personal prediction lock states.
+  // Apply live WS prediction window updates immediately and refresh personal prediction lock states
+  // ONLY when the authoritative window key actually changes (prevents duplicate 304 calls per ball).
   useEffect(() => {
-    if (wsPredictionWindow) {
-      setWindowInfo(wsPredictionWindow);
-      if (isAuthenticated && token) {
-        api
-          .getMyPredictions(DEMO_MATCH_ID, token)
-          .then((mine) => {
-            setMyPredictions(mine.predictions);
-            setMyTotalPoints(mine.totalPoints);
-          })
-          .catch(() => {
-            // Keep last known personal history if transient error occurs.
-          });
-      }
+    if (!wsPredictionWindow) return;
+    setWindowInfo(wsPredictionWindow);
+    const key = `${wsPredictionWindow.cycleNumber}:${wsPredictionWindow.eligibleInnings ?? 'n'}:${wsPredictionWindow.eligibleOver ?? 'n'}:${wsPredictionWindow.currentOver ?? 'n'}:${wsPredictionWindow.isOpen ? 1 : 0}`;
+    if (key === lastPredFetchKeyRef.current) return;
+    lastPredFetchKeyRef.current = key;
+    if (isAuthenticated && token) {
+      api
+        .getMyPredictions(DEMO_MATCH_ID, token)
+        .then((mine) => {
+          setMyPredictions(mine.predictions);
+          setMyTotalPoints(mine.totalPoints);
+        })
+        .catch(() => {
+          // Keep last known personal history if transient error occurs.
+        });
     }
   }, [wsPredictionWindow, isAuthenticated, token]);
 
@@ -456,6 +460,17 @@ export function HomePage() {
                 <div className="space-y-2.5">
                   {[match.teamA, match.teamB].map((team) => {
                     const isBatting = inn?.battingTeamId === team.id;
+                    const completedInn =
+                      !isBatting &&
+                      scorecard &&
+                      match.currentCycle &&
+                      scorecard.cycleNumber === match.currentCycle.cycleNumber
+                        ? scorecard.innings.find(
+                            (i) =>
+                              i.battingTeam.id === team.id &&
+                              i.status === 'completed'
+                          )
+                        : null;
                     return (
                       <div
                         key={team.id}
@@ -476,12 +491,20 @@ export function HomePage() {
                           <div>
                             <p className="text-sm font-semibold text-stadium-text">{team.name}</p>
                             <p className="text-[11px] text-stadium-muted">
-                              {isBatting ? 'Batting now' : 'Fielding now'}
+                              {isBatting
+                                ? 'Batting now'
+                                : completedInn
+                                  ? `Inn ${completedInn.inningsNumber} complete`
+                                  : 'Fielding now'}
                             </p>
                           </div>
                         </div>
                         <span className="font-mono text-xs font-semibold text-stadium-muted">
-                          {isBatting && inn ? `${inn.runs}/${inn.wickets}` : '—'}
+                          {isBatting && inn
+                            ? `${inn.runs}/${inn.wickets}`
+                            : completedInn
+                              ? `${completedInn.runs}/${completedInn.wickets}`
+                              : '—'}
                         </span>
                       </div>
                     );
@@ -495,7 +518,7 @@ export function HomePage() {
                   {recentBalls.length === 0 ? (
                     <p className="text-xs text-stadium-muted">Waiting for first delivery…</p>
                   ) : (
-                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {recentBalls.map((ball) => {
                         const badge = getBallBadge(ball);
                         return (

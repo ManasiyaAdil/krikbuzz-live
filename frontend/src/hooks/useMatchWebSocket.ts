@@ -224,8 +224,27 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
       if (cycleChanged || inningsChanged || msg.isWicket || (msg.isLegal && msg.ballInOver === 6)) {
         void refreshScorecardQuietly();
       }
+      if (cycleChanged) {
+        // Refresh match summary immediately so `lastCompletedResult` reflects the just-finished cycle.
+        api
+          .getMatches()
+          .then((res) => {
+            if (!mountedRef.current) return;
+            const latest = res.matches.find((m) => m.id === matchId);
+            if (latest) {
+              setMatch((prev) =>
+                prev
+                  ? { ...prev, lastCompletedResult: latest.lastCompletedResult }
+                  : latest
+              );
+            }
+          })
+          .catch(() => {
+            // Keep existing summary on transient failure.
+          });
+      }
     },
-    [refreshScorecardQuietly, triggerFlash]
+    [matchId, refreshScorecardQuietly, triggerFlash]
   );
 
   const reconcileGapViaHttp = useCallback(async () => {
