@@ -1,26 +1,36 @@
-# Submission Package — Krikbuzz Live (DRAFT — Do Not Submit Yet)
+# Submission Package — Krikbuzz Live (Public HTTPS/WSS Verified)
 
-> **Important:** Pending external URLs and public benchmarks are explicitly marked `[PENDING]` below — nothing is fabricated.
+> **Note:** Competition form has **NOT** been submitted automatically. All metrics below were measured directly against the live public deployment on **2026-12-23**.
 
-- **GitHub Repository URL:** `[PENDING — create public repo "krikbuzz-live", set real git user.email, push existing history]`
-- **Public Live Website URL:** `[PENDING — deploy single-origin Node.js host near Neon Singapore]`
-- **Backend API URL:** Same origin (`https://<PUBLIC_DOMAIN>/api`)
-- **WebSocket URL:** Same origin (`wss://<PUBLIC_DOMAIN>/ws?matchId=demo&since=0`)
+- **GitHub Repository URL:** `https://github.com/ManasiyaAdil/krikbuzz-live` *(public, `main` branch, 36+ genuine commits)*
+- **Public Live Website URL:** `https://krikbuzz-live-0us3.onrender.com` *(Render Free, Singapore, commit `22cc700`)*
+- **Backend API URL:** `https://krikbuzz-live-0us3.onrender.com/api` *(same origin)*
+- **WebSocket URL:** `wss://krikbuzz-live-0us3.onrender.com/ws?matchId=demo&since=0` *(same origin)*
 
-## Three-Line Project Description
-Krikbuzz Live is a production-grade, mobile-first real-time simulated cricket match centre powered by PostgreSQL, native WebSockets, and Gemini AI. It delivers lossless sequence-ordered reconnect replay, atomic row-locked over predictions with live leaderboards, and AI-moderated fan chat. Grounded Ask the Match Q&A, micro-batched async ball commentary, and three-highlight innings summaries combine semantic validation with honest deterministic fallbacks.
+## Three-Line Project Description (Ready for Submission Form)
+Krikbuzz Live is a mobile-first, real-time simulated cricket match centre built with React, Express, PostgreSQL, native WebSockets, and Gemini AI. It delivers lossless sequence-ordered reconnect replay, row-locked over predictions with live leaderboards, and Hinglish-aware AI-moderated fan chat. Grounded Ask the Match Q&A, micro-batched AI ball commentary, and three-highlight innings summaries enforce strict factual validation with seamless deterministic fallbacks.
 
-## Status Snapshot
-- **Mandatory Core (M1–M7):** M1, M2, M3, M4, M5, M7 **PASS locally**; M6 **PARTIAL** (real Gemini commentary & grounded Q&A verified, 24/7 uncapped commentary capped by daily API quota). All public deployment columns pending live deploy.
-- **Good-to-Have:** G1 Redis pub/sub **PASS locally** (live Upstash Redis TLS two-instance test: `25+25=50` clients, `0` mismatches, single simulator `2125ms` avg, cross-instance replay contiguous, shared Lua `429` + `Retry-After: 9`); G2 AI innings summary **PASS locally**.
-- **Bonus:** PWA + offline scorecard **code & unit tests verified** (live HTTPS install pending); Wicket Web Push **code + SSRF/DNS-rebinding guards + VAPID generated locally** (live HTTPS push pending); Voice Ask the Match **code + fallback verified** (live mic check pending).
-- **Automated Tests:** **94/94 passing** (re-run verified in final Phase 9 regression).
-- **Local 50-Client WS Benchmark:** `1500/1500` received, `0` missing/dupes/out-of-order, `wsFanout max 16ms`, `commitToClient max 538ms` (`0 > 1s`), `simulator over3000ms: 0`.
-- **Live Two-Instance Upstash Redis TLS Test:** `25+25=50` clients, `12/12` deliveries (`seq 1234..1245`), `0` mismatches, cross-instance hop `avg 145ms / max 950ms`, cross-instance replay contiguous, shared Lua `429` (`Retry-After: 9`).
-- **Public 50-Client WSS Benchmark:** `[PENDING public deployment]`
-- **Estimated Hosting Cost (through 31 Jan 2027, ~40 days):**
-  - Always-on Node.js host (Railway Hobby `~$5/mo` or Render Starter `~$7/mo`, Singapore region) ≈ **`$7–$10`**
-  - Neon PostgreSQL (Launch tier `~$19/mo` recommended since 40 days of 2s/ball history exceeds `512 MB` free tier) ≈ **`$19–$25`**
-  - Upstash Redis (free tier sufficient for pub/sub + rate limiting demo load) = **`$0`**
-  - Gemini (`gemini-3.5-flash-lite` budgeted) = **`$0` free tier** (or modest pay-as-you-go if 24/7 uncapped commentary requested)
-  - **Total practical estimate (approx. 1.3 months): `~$26–$35` (no paid services activated without explicit approval).**
+## Public Deployment Status Snapshot (2026-12-23)
+
+| Requirement | Local | Public HTTPS/WSS (`onrender.com`) | Key Measured Evidence |
+|---|---|---|---|
+| **M1** Auth & RBAC | PASS | **PASS** | Signup `201` (forced `role: "fan"`, no `passwordHash`), login `200`, `/me` `200`, `/admin/status` `403` for fan, unauth `401` |
+| **M2** Always-live simulator | PASS | **PARTIAL** *(sleeps on Render Free idle)* | Live `seq 7253 → 7255` in `6.5s`, Cycle `#118–#119`, **`3,026ms` avg** interval across 22 balls; pauses after `15 min` zero traffic, resumes cleanly from `MAX(seq)` on wake |
+| **M3** 50-client WSS & replay | PASS | **PASS** | **`50/50` connected**, **`880/880` steady**, `0` missing, **`10/10` ordered reconnect**, `0` dupes/out-of-order/errors/closes, **`~80ms` p95** fan-out spread (`0 > 1s`) |
+| **M4** Predictions & leaderboard | PASS | **PASS** | Prediction `201` (Cycle `#118`, Over 3), auto-settled `+3 pts` live on leaderboard, zero `email`/`passwordHash` leaks |
+| **M5** Chat, moderation & `5/10s` | PASS | **PASS** *(single-instance)* | Safe `201`, Hinglish abuse **`422 MODERATION_REJECTED`**, concurrent `5/10s → 429` (`Retry-After: 10`), `1× 503` fail-closed AI concurrency cap |
+| **M6** AI commentary & Ask Q&A | PARTIAL | **PARTIAL** *(daily quota)* | **`48/49` (`98.0%`)** AI commentary on latest 50 balls (`1,325/7,268` total); `Ask the Match` grounded `200` (`177ms`) + World Cup/Kohli `refused` |
+| **M7** Responsive UI & a11y | PASS | **PASS** | Real Chrome `1440×900` & `390×844`: **`0` console errors/warnings**, **`0` HTTP `>= 400`**, `WS LIVE`/`CHAT LIVE`, `1×` clean mount fetches |
+| **G1** Multi-instance Redis | PASS | **N/A** *(1 instance on Free)* | Verified earlier via live Upstash TLS (`25+25=50`, `0` mismatches); `REDIS_ENABLED=false` on Render Free to stay under Upstash `500K/mo` |
+| **G2** AI innings summary | PASS | **PASS** | **`174/235` (`74.0%`) AI** historical; **`6/6` (`100%`)** of latest summaries AI-generated |
+| **B1** Wicket Web Push | PARTIAL | **PARTIAL** | VAPID public key live, SSRF URLs `400`, `Wicket Alerts` button live; actual background push awaits browser opt-in |
+| **B2** PWA + offline scorecard | PARTIAL | **PARTIAL** | `/manifest.webmanifest`, `/sw.js`, `icon-192.png`, `icon-512.png`, `maskable-512.png` all `200`; install click depends on browser eligibility |
+| **B3** Voice Ask the Match | UNVERIFIED | **PARTIAL** | Mic button live over HTTPS; actual speech-to-text requires interactive browser mic permission |
+
+## Honest Zero-Cost Hosting & Quota Summary (Strictly `$0.00` Out-of-Pocket)
+- **Render Free (`plan: free`, Singapore):** `0.1 CPU`, `512 MB` RAM (Node V8 capped at `384 MB`), `750 hrs/mo` (`31.25 days`), **spins down after `15 min` zero HTTP/WS traffic (~`1 min` cold start)**. No artificial keep-alive pingers added. Live RSS memory can be inspected in **Render Dashboard → Metrics**.
+- **Neon PostgreSQL Free:** **`16.70 MB`** used (`7,268` balls, **`710.09 B/ball`** incl. indexes). `1 GB` storage fits `~0.94 GB` projected through Jan 31 (lower with idle sleep). Compute cap is **`100 CU-hours/mo`** (~`16.7 days` if continuous 24/7; extends when Render sleeps and Neon scales to zero after `5 min` idle).
+- **Upstash Redis Free (`500K cmds/mo`):** **`0` commands** consumed while `REDIS_ENABLED=false` on single-instance Render Free.
+- **Gemini Free (`gemini-3.5-flash-lite`):** Dynamic ~`15 RPM / ~500 RPD` cap; with `batchSize=12` / `batchWaitMs=24000`, covers **`~14%–21%`** of continuous 24/7 balls (higher % during intermittent demo use), with deterministic fallback covering the rest.
+- **Total Spend:** **`$0.00`** (no credit cards, paid plans, or billing activated).
+- **Automated Tests:** **`95/95` passing** (`67` backend unit/API + `16` frontend + `12` isolated PostgreSQL integration).

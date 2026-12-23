@@ -322,3 +322,21 @@ Linked to Neon project `calm-grass-43040780` (branch `production`, `br-cold-surf
 - **Public HTTPS/WSS deployment:** No hosting CLI (`railway`/`render`/`vercel`/`flyctl`) installed; awaiting host/tier approval before deploying and running public 50-client WSS benchmark.
 - **Browser `evaluate_script` permission:** Blocked programmatic `axe-core` and Lighthouse numeric dumps.
 - **Live HTTPS Web Push, PWA install & Voice mic:** Pending public HTTPS origin and interactive browser permissions.
+
+## Public Production HTTPS/WSS Audit — Render Free (2026-12-23)
+- **Live URL:** `https://krikbuzz-live-0us3.onrender.com` (`commit 22cc700`, `plan: free`, `region: singapore`, `REDIS_ENABLED=false`, local simulator **stopped**).
+- **Health & Security Headers:** `GET /api/health` → **`200 {"status":"ok"}`** (`441ms` cold TLS), `CSP`, `HSTS max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`.
+- **SPA & PWA Assets:** `/`, `/manifest.webmanifest`, `/sw.js`, `/favicon.svg`, `/icons/icon-192.png`, `/icons/icon-512.png`, `/icons/maskable-512.png` all returned **`200`** (`Cache-Control: no-cache` on `/` and `/sw.js`).
+- **Auth, RBAC & SSRF:** `meUnauth 401`, `adminUnauth 401`, `aiMetricsUnauth 401`, `simulateUnauth 401`, `ssrfLoopback 400`, `ssrfMetadata 400`, `signup 201` (forced `role: "fan"`, zero `passwordHash`), `login 200`, `me 200`, `adminAsFan 403`, `prediction 201` (Cycle `#118`, Over 3, settled `+3 pts` live on leaderboard).
+- **Chat, Hinglish Moderation & `5/10s` Rate Limit:** Safe chat `201`; abusive Hinglish (`"tu bahut bada chutiya hai"`) **`422 MODERATION_REJECTED`**; 7 concurrent bursts → `4× 201` (+ 1 prior in 10s window = exact `5/10s` cap), **`2× 429` (`Retry-After: 10`)**, `1× 503` (fail-closed AI concurrency protection). Temporary QA account (`qa-render-audit@krikbuzz-qa.local`, `11` chat rows, `1` prediction) deleted cleanly from Neon afterward.
+- **Ask the Match (Public):** `"Who is the top scorer?"` → `200` (`177ms`, grounded Cycle `#118` stats); `"Who won the 2023 World Cup?"` & `"What was Kohli score in IPL?"` → `200` (`source: "refused"`).
+- **Public 50-Client Native WSS Load & Ordered Reconnect Test (`wss://krikbuzz-live-0us3.onrender.com/ws`):**
+  - `connectedClients: 50/50` (`40` steady + `10` reconnected after `15s` drop)
+  - `seqRange: 7261..7282` (`22` unique balls), **`steadyReceived: 880/880` (`0` missing)**
+  - **`reconnectMissing: 0`, `reconnectOrderedPass: 10/10`**
+  - **`totalDuplicates: 0`, `totalOutOfOrder: 0`, `totalErrors: 0`, `totalUnexpectedCloses: 0`**
+  - **`deliveryIntervalsMs`:** `min 358ms / avg 3026ms / max 6153ms` (one Neon/0.1-CPU spike caught up next tick)
+  - **`commitToClientDeltaMs` (raw, includes `~400ms` local-vs-Render clock skew):** `min -400ms / avg -373ms / p50 -383ms / p95 -320ms / p99 -176ms / max 133ms / over1000ms: 0` → effective relative public p95 fan-out spread **`~80ms`**.
+- **Real Chrome Public HTTPS Check (`1440×900` & `390×844`):** `0` console errors/warnings, `0` failed first-party HTTP requests (`>= 400`), `WS LIVE` + `CHAT LIVE` active, `1×` clean mount fetches, live chat/leaderboard updates, `Ask the Match` grounded + refusal verified, `/login`, `/signup`, `/does-not-exist` all pass. `Wicket Alerts` and Voice Mic controls present; interactive browser opt-ins (install prompt, push receive, mic capture) not triggered automatically.
+- **Live Neon DB & Gemini Coverage (`2026-12-23T15:50:09Z`):** `16.70 MB` total (`7,268` balls, **`710.09 B/ball`** incl. indexes), `1,325` historical AI balls (**`18.2%`**), **`48/49` (`98.0%`) AI commentary** on latest 50 settled balls (`1` rejected by grounding validator for missing wicket mention), **`174/235` (`74.0%`) AI innings summaries** (`6/6` = `100%` of latest 6).
+
