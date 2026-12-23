@@ -4,6 +4,7 @@ import webpush from 'web-push';
 import type { PrismaClient } from '@prisma/client';
 import type { Logger } from '../config/logger';
 import type { BallCommittedEvent, MatchEventPublisher } from '../cricket/events';
+import { AppError } from '../utils/errors';
 
 const PRIVATE_HOSTNAME_RE =
   /^(localhost|.*\.localhost|.*\.local|metadata\.google\.internal|169\.254\.\d+\.\d+)$/i;
@@ -147,10 +148,7 @@ export class PushNotificationService {
   async subscribe(input: PushSubscriptionInput): Promise<{ id: string; matchId: string }> {
     const check = validatePushEndpoint(input.endpoint);
     if (!check.ok) {
-      const err = new Error(check.reason) as Error & { statusCode: number; code: string };
-      err.statusCode = 400;
-      err.code = 'INVALID_PUSH_ENDPOINT';
-      throw err;
+      throw new AppError(400, check.reason, 'INVALID_PUSH_ENDPOINT');
     }
     const matchId = input.matchId || 'demo';
     const row = await this.opts.prisma.pushSubscription.upsert({

@@ -17,7 +17,7 @@ describe('Web Push Endpoint SSRF Protection (Phase 8)', () => {
     expect(validatePushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/xyz').ok).toBe(true);
   });
 
-  it('rejects non-HTTPS, loopback, private RFC1918, link-local, metadata, IPv6 private, and credentialed URLs', () => {
+  it('rejects non-HTTPS, loopback, private RFC1918, link-local, metadata, IPv6 private, and credentialed URLs', async () => {
     const unsafe = [
       'http://fcm.googleapis.com/fcm/send/abc',
       'https://localhost/push',
@@ -33,6 +33,20 @@ describe('Web Push Endpoint SSRF Protection (Phase 8)', () => {
     for (const url of unsafe) {
       expect(validatePushEndpoint(url).ok).toBe(false);
     }
+
+    // Regression: PushNotificationService.subscribe must throw AppError(400) so Express returns 400, NOT 500
+    const bus = new InProcessMatchEventBus();
+    const svc = new PushNotificationService({
+      prisma: {} as unknown as import('@prisma/client').PrismaClient,
+      eventPublisher: bus,
+      logger: createLogger('error')
+    });
+    await expect(
+      svc.subscribe({
+        endpoint: 'http://127.0.0.1:4000/api/health',
+        keys: { p256dh: 'dGVzdC1wMjU2ZGg=', auth: 'dGVzdC1hdXRo' }
+      })
+    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_PUSH_ENDPOINT', name: 'AppError' });
   });
 });
 

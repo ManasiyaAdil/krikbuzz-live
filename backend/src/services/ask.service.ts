@@ -25,7 +25,7 @@ const SECURITY_INJECTION_RE =
   /\b(password|database url|database_url|api[_ ]?key|gemini_api_key|jwt[_ ]?secret|system prompt|reveal your prompt|secret|token|env file|\.env|email address|user emails|drop table|select \* from)\b/i;
 
 const UNSUPPORTED_DATA_RE =
-  /\b(tomorrow|next week|yesterday's real|salary|net worth|age of|girlfriend|wife|weather|rain|temperature|stadium capacity|km\/h|kmph|mph|bowling speed|ball speed|shot distance|crowd size|ticket price|who will win the world cup|bitcoin|stock price|president)\b/i;
+  /\b(tomorrow|next week|yesterday's real|salary|net worth|age of|girlfriend|wife|weather|rain|temperature|stadium capacity|km\/h|kmph|mph|bowling speed|ball speed|shot distance|crowd size|ticket price|world cup|ipl|champions trophy|asia cup|ashes|olympics|fifa|nba|premier league|kohli|rohit|dhoni|bumrah|babar|cummins|stokes|joe root|steve smith|india|pakistan|australia|england|new zealand|south africa|sri lanka|bangladesh|afghanistan|west indies|bitcoin|stock price|president|prime minister|19\d{2}|20\d{2})\b/i;
 
 export function classifyQuestionDeterministically(question: string): QuestionClassificationResult | null {
   const q = question.toLowerCase().trim();
