@@ -43,9 +43,14 @@ describe('Environment validation', () => {
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://u:p@db:5432/krikbuzz',
       JWT_SECRET: 'f89a7c3d2e1b40596877aabbccddeeff0011223344556677',
+      FRONTEND_URL: '',
+      CORS_ORIGINS: '',
+      REDIS_URL: '',
       RENDER_EXTERNAL_URL: 'https://krikbuzz-live.onrender.com'
     });
 
+    expect(env.FRONTEND_URL).toBe('https://krikbuzz-live.onrender.com');
+    expect(env.REDIS_URL).toBeUndefined();
     expect(env.corsOriginsList).toContain('https://krikbuzz-live.onrender.com');
   });
 });

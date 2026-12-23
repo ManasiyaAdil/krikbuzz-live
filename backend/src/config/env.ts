@@ -13,7 +13,11 @@ export const envSchema = z.object({
     .string()
     .min(32, 'JWT_SECRET must be at least 32 characters long for secure token signing'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
-  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  FRONTEND_URL: z
+    .string()
+    .optional()
+    .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined))
+    .pipe(z.string().url().optional()),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   RENDER_EXTERNAL_URL: optionalNonEmpty,
   AI_PROVIDER: z.enum(['gemini', 'disabled']).default('gemini'),
@@ -89,10 +93,11 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
     );
   }
 
+  const effectiveFrontendUrl = data.FRONTEND_URL ?? data.RENDER_EXTERNAL_URL ?? 'http://localhost:5173';
   const corsOriginsList = Array.from(
     new Set(
       [
-        data.FRONTEND_URL,
+        effectiveFrontendUrl,
         ...(data.RENDER_EXTERNAL_URL ? [data.RENDER_EXTERNAL_URL] : []),
         ...data.CORS_ORIGINS.split(',')
           .map((o) => o.trim())
@@ -103,6 +108,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
 
   return {
     ...data,
+    FRONTEND_URL: effectiveFrontendUrl,
     corsOriginsList
   };
 }
