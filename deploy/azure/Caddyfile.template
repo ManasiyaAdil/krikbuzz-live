@@ -1,0 +1,24 @@
+# Krikbuzz Live — Caddy Reverse Proxy (Automatic HTTPS / WSS via Let's Encrypt)
+# Replace __PUBLIC_HOSTNAME__ with your Azure DNS label (e.g. krikbuzz-live.centralindia.cloudapp.azure.com)
+# or a free fallback hostname (e.g. <ip-dashed>.sslip.io).
+
+__PUBLIC_HOSTNAME__ {
+	encode zstd gzip
+
+	# Reverse proxy all HTTP, API, PWA, and native WebSocket (/ws) traffic to the local Node.js server.
+	# Caddy automatically handles HTTP/1.1 Upgrade headers for WebSockets and forwards X-Forwarded-Proto/For.
+	reverse_proxy 127.0.0.1:4000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+		flush_interval -1
+	}
+
+	log {
+		output file /var/log/caddy/krikbuzz-access.log {
+			roll_size 20mb
+			roll_keep 3
+		}
+		format json
+	}
+}
