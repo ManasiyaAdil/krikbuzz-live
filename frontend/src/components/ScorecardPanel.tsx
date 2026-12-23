@@ -112,7 +112,7 @@ export function ScorecardPanel({
             Detailed Scorecard
           </h2>
           <p className="text-xs text-stadium-muted">
-            Cycle #{scorecard.cycleNumber} · Single source of truth from persisted deliveries
+            Cycle #{scorecard.cycleNumber} · Syncs at each over end &amp; wicket
           </p>
         </div>
 

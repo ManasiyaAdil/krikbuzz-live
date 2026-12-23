@@ -71,7 +71,7 @@ export function SignupPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md items-center px-4 py-10">
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] w-full min-w-0 max-w-md items-center justify-center px-4 py-10">
       <div className="w-full rounded-3xl border border-stadium-border bg-stadium-surface/95 p-6 shadow-card sm:p-8">
         <div className="mb-6">
           <span className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-stadium-sky">

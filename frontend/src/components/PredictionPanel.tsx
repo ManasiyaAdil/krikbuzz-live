@@ -189,11 +189,23 @@ export function PredictionPanel({
               <span>{windowInfo.lockReason ?? 'Prediction window is currently locked.'}</span>
             </div>
           ) : existingForTarget ? (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-stadium-sky/35 bg-stadium-sky/10 p-3.5 text-xs text-stadium-text">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-stadium-sky" aria-hidden="true" />
+            <div
+              role={submitSuccess ? 'status' : undefined}
+              className={`mt-4 flex items-start gap-2.5 rounded-xl border p-3.5 text-xs text-stadium-text ${
+                submitSuccess
+                  ? 'border-stadium-volt/40 bg-stadium-volt/10'
+                  : 'border-stadium-sky/35 bg-stadium-sky/10'
+              }`}
+            >
+              <CheckCircle2
+                className={`mt-0.5 h-4 w-4 shrink-0 ${submitSuccess ? 'text-stadium-volt' : 'text-stadium-sky'}`}
+                aria-hidden="true"
+              />
               <div>
-                <p className="font-semibold text-stadium-sky">
-                  Prediction placed for Inn {existingForTarget.innings}, Over {existingForTarget.over}
+                <p className={`font-semibold ${submitSuccess ? 'text-stadium-volt' : 'text-stadium-sky'}`}>
+                  {submitSuccess
+                    ? submitSuccess
+                    : `Prediction placed for Inn ${existingForTarget.innings}, Over ${existingForTarget.over}`}
                 </p>
                 <p className="mt-0.5 text-stadium-muted">
                   Your pick:{' '}
@@ -266,7 +278,7 @@ export function PredictionPanel({
             </div>
           ) : null}
 
-          {submitSuccess ? (
+          {submitSuccess && !existingForTarget ? (
             <div
               role="status"
               className="mt-3 flex items-start gap-2 rounded-xl border border-stadium-volt/40 bg-stadium-volt/10 p-3 text-xs text-stadium-text"

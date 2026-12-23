@@ -101,6 +101,7 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
   const currentInningsRef = useRef<number | null>(null);
   const reconcilingRef = useRef<boolean>(false);
   const scorecardRefreshingRef = useRef<boolean>(false);
+  const hasConnectedOnceRef = useRef<boolean>(false);
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -341,11 +342,15 @@ export function useMatchWebSocket(matchId: string): UseMatchWebSocketResult {
 
         if (payload.type === 'replay_complete') {
           setConnectionState('live');
-          if (payload.replayedCount > 0) {
-            void refreshScorecardQuietly();
-            setLeaderboardVersion((v) => v + 1);
+          const isReconnectComplete = hasConnectedOnceRef.current;
+          hasConnectedOnceRef.current = true;
+          if (isReconnectComplete) {
+            if (payload.replayedCount > 0) {
+              void refreshScorecardQuietly();
+              setLeaderboardVersion((v) => v + 1);
+            }
+            setChatReconnectVersion((v) => v + 1);
           }
-          setChatReconnectVersion((v) => v + 1);
           return;
         }
 
