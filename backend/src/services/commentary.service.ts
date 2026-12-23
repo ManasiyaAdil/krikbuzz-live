@@ -22,9 +22,14 @@ export interface CommentaryMetrics {
   consecutiveFailures: number;
   requestsToday: number;
   dailyBudget: number;
+  batchSize: number;
+  batchWaitMs: number;
+  batchesSent: number;
+  avgBatchSize: number;
   aiAccepted: number;
   validationRejected: number;
   fallbackUsed: number;
+  lastError: string | null;
 }
 
 export interface CommentaryServiceOptions {
@@ -73,6 +78,9 @@ export class CommentaryService {
   private aiAccepted = 0;
   private validationRejected = 0;
   private fallbackUsed = 0;
+  private batchesSent = 0;
+  private batchedBallsTotal = 0;
+  private lastError: string | null = null;
 
   private readonly enabled: boolean;
   private readonly maxConcurrent: number;
@@ -126,9 +134,14 @@ export class CommentaryService {
       consecutiveFailures: this.consecutiveFailures,
       requestsToday: this.requestsToday,
       dailyBudget: this.dailyBudget,
+      batchSize: this.batchSize,
+      batchWaitMs: this.batchWaitMs,
+      batchesSent: this.batchesSent,
+      avgBatchSize: this.batchesSent > 0 ? Number((this.batchedBallsTotal / this.batchesSent).toFixed(2)) : 0,
       aiAccepted: this.aiAccepted,
       validationRejected: this.validationRejected,
-      fallbackUsed: this.fallbackUsed
+      fallbackUsed: this.fallbackUsed,
+      lastError: this.lastError
     };
   }
 
@@ -184,7 +197,7 @@ export class CommentaryService {
   /**
    * Startup restart recovery: finds recent pending balls and queues them safely.
    */
-  async recoverPendingCommentary(matchId: string, maxRows = 15): Promise<number> {
+  async recoverPendingCommentary(matchId: string, maxRows = 36): Promise<number> {
     if (!this.enabled || !this.opts.aiProvider.isConfigured()) return 0;
     const rows = await this.opts.prisma.ball.findMany({
       where: {
@@ -324,7 +337,7 @@ export class CommentaryService {
     });
   }
 
-  private async processBatch(jobs: QueuedCommentaryJob[]): Promise<void> {
+  private async processBatch(jobs: QueuedCommentaryJob[], isRetry = false): Promise<void> {
     if (!this.canCallAi() || !this.opts.aiProvider.generateBatchedBallCommentary) {
       const reason = this.fallbackReason();
       await Promise.all(jobs.map((j) => this.persistFallback(j, reason)));
@@ -332,6 +345,8 @@ export class CommentaryService {
     }
 
     this.requestsToday += 1;
+    this.batchesSent += 1;
+    this.batchedBallsTotal += jobs.length;
     for (const j of jobs) j.attempts += 1;
 
     try {
@@ -339,6 +354,7 @@ export class CommentaryService {
         jobs.map((j) => j.facts)
       );
       this.consecutiveFailures = 0;
+      this.lastError = null;
       const checked = validateBatchedCommentary(
         batchRes.items,
         jobs.map((j) => j.facts)
@@ -390,8 +406,15 @@ export class CommentaryService {
         error && typeof error === 'object' && 'code' in error
           ? String((error as { code?: unknown }).code)
           : 'AI_ERROR';
+      this.lastError = code;
       if (this.consecutiveFailures >= this.circuitFailureThreshold) {
         this.circuitOpenUntil = Date.now() + this.circuitCooldownMs;
+      }
+      // Single bounded retry for transient provider failures (never retry quota/auth/config errors)
+      const isRetryable = code === 'AI_UNAVAILABLE' || code === 'AI_TIMEOUT' || code === 'AI_CONCURRENCY_LIMIT';
+      if (isRetryable && !isRetry && Date.now() >= this.circuitOpenUntil && !this.stopping && this.canCallAi()) {
+        await new Promise((r) => setTimeout(r, 450));
+        return this.processBatch(jobs, true);
       }
       await Promise.all(jobs.map((j) => this.persistFallback(j, code)));
     }

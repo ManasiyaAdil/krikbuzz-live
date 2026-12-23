@@ -690,7 +690,7 @@ export function HomePage() {
                       {badge.label}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-stadium-muted">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-stadium-muted">
                         <span className="text-stadium-volt">#{ball.seq}</span>
                         <span>C{ball.cycleNumber}</span>
                         <span>Inn {ball.innings}</span>
@@ -702,10 +702,10 @@ export function HomePage() {
                           `${ball.bowlerName} to ${ball.batterName}: ${ball.runs} run(s).`}
                       </p>
                       <span
-                        className={`mt-1 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider ${
+                        className={`mt-1 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider ${
                           ball.isAiGenerated
                             ? 'text-stadium-volt'
-                            : 'text-stadium-muted/75'
+                            : 'text-stadium-muted'
                         }`}
                       >
                         {ball.isAiGenerated ? 'AI Commentary' : 'Deterministic fallback'}

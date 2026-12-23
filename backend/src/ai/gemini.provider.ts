@@ -394,10 +394,10 @@ export class GeminiAiProvider implements AiProvider {
       systemInstruction: batchInstruction,
       prompt: `Balls JSON:\n${JSON.stringify(batch)}`,
       schema: COMMENTARY_BATCH_JSON_SCHEMA,
-      maxOutputTokens: Math.min(1200, 95 * batch.length),
+      maxOutputTokens: Math.min(1800, 95 * batch.length),
       maxConcurrent: 2,
       maxRetries: 1,
-      timeoutMs: 9000
+      timeoutMs: batch.length > 6 ? 12000 : 9000
     });
 
     const parsed = batchedCommentaryOutputSchema.safeParse(json);

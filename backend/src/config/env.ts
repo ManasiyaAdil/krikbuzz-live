@@ -22,11 +22,11 @@ export const envSchema = z.object({
     .string()
     .default('true')
     .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
-  AI_COMMENTARY_MAX_REQUESTS_PER_DAY: z.coerce.number().int().min(0).max(100000).default(500),
-  AI_COMMENTARY_BATCH_SIZE: z.coerce.number().int().min(1).max(20).default(6),
-  AI_COMMENTARY_BATCH_WAIT_MS: z.coerce.number().int().min(500).max(60000).default(4000),
+  AI_COMMENTARY_MAX_REQUESTS_PER_DAY: z.coerce.number().int().min(0).max(100000).default(1000),
+  AI_COMMENTARY_BATCH_SIZE: z.coerce.number().int().min(1).max(20).default(12),
+  AI_COMMENTARY_BATCH_WAIT_MS: z.coerce.number().int().min(500).max(60000).default(24000),
   AI_COMMENTARY_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
-  AI_COMMENTARY_MAX_QUEUE: z.coerce.number().int().min(5).max(500).default(60),
+  AI_COMMENTARY_MAX_QUEUE: z.coerce.number().int().min(5).max(500).default(120),
   REDIS_URL: optionalNonEmpty,
   REDIS_ENABLED: z
     .string()
@@ -40,7 +40,7 @@ export const envSchema = z.object({
   VAPID_PUBLIC_KEY: optionalNonEmpty,
   VAPID_PRIVATE_KEY: optionalNonEmpty,
   VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz-live.example'),
-  BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(2000),
+  BALL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(3000),
   DEMO_MATCH_ID: z.string().min(1).default('demo'),
   SIMULATOR_ENABLED: z
     .string()
