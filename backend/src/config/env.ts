@@ -15,6 +15,7 @@ export const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  RENDER_EXTERNAL_URL: optionalNonEmpty,
   AI_PROVIDER: z.enum(['gemini', 'disabled']).default('gemini'),
   GEMINI_API_KEY: optionalNonEmpty,
   GEMINI_MODEL: optionalNonEmpty,
@@ -92,6 +93,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
     new Set(
       [
         data.FRONTEND_URL,
+        ...(data.RENDER_EXTERNAL_URL ? [data.RENDER_EXTERNAL_URL] : []),
         ...data.CORS_ORIGINS.split(',')
           .map((o) => o.trim())
           .filter(Boolean)

@@ -37,4 +37,15 @@ describe('Environment validation', () => {
       })
     ).toThrow(/placeholder/i);
   });
+
+  it('includes RENDER_EXTERNAL_URL automatically in corsOriginsList for single-origin Render deploys', () => {
+    const env = parseEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://u:p@db:5432/krikbuzz',
+      JWT_SECRET: 'f89a7c3d2e1b40596877aabbccddeeff0011223344556677',
+      RENDER_EXTERNAL_URL: 'https://krikbuzz-live.onrender.com'
+    });
+
+    expect(env.corsOriginsList).toContain('https://krikbuzz-live.onrender.com');
+  });
 });

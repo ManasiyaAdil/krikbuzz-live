@@ -203,7 +203,7 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  server.listen(env.PORT, () => {
+  server.listen(env.PORT, '0.0.0.0', () => {
     logger.info('Krikbuzz Live backend listening', {
       instanceId,
       port: env.PORT,
